@@ -32,24 +32,27 @@ build-image:
   stage: build
   cache: []
   tags:
-    - chs-shared  
+    - chs-shared
     - dind
   image: ${DEVOPS_REGISTRY}usgs/docker:29
   services:
-  - name: ${DEVOPS_REGISTRY}usgs/docker:29-dind
-    alias: docker
+    - name: ${DEVOPS_REGISTRY}usgs/docker:29-dind
+      alias: docker
+  variables:
+    IMAGE_SHA: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_SHORT_SHA}
   rules:
     - changes:
-      - docker/Dockerfile
-      - .gitlab-ci.yml
+        - docker/Dockerfile
+        - .gitlab-ci.yml
   script:
-    - echo ${CI_REGISTRY_PASSWORD} | docker login -u ${CI_REGISTRY_USER} --password-stdin $CI_REGISTRY
-    - docker pull ${CI_REGISTRY_IMAGE}:latest || true
-    - docker build 
-        -f docker/Dockerfile -t ${CI_REGISTRY_IMAGE}:latest .
-    - docker push --all-tags ${CI_REGISTRY_IMAGE}
-  artifacts:
-    expire_in: 5 minutes
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build --pull -f docker/Dockerfile -t "$IMAGE_SHA" .
+    - docker push "$IMAGE_SHA"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        docker tag "$IMAGE_SHA" "${CI_REGISTRY_IMAGE}:latest"
+        docker push "${CI_REGISTRY_IMAGE}:latest"
+      fi
 
 buildcheck:
   stage: check
