@@ -6,6 +6,7 @@ RUN apt-get update -qq && apt-get -y --no-install-recommends install \
   r-cran-rmarkdown \
   r-cran-knitr \
   r-cran-devtools \
+  r-cran-here \
   r-cran-tidyverse \
   r-cran-dataretrieval \
   r-cran-survival \
