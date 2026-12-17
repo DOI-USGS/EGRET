@@ -55,6 +55,14 @@ LogQ \tab numeric \tab Natural logarithm of Q  \cr
 Q7 \tab numeric \tab 7 day running average of Q \cr
 Q30 \tab numeric \tab 30 day running average of Q \cr
 }
+
+Additionally, the data frame will have 3 attributes attached:
+
+number_of_zero_flow is the number of days with zero flow
+number_of_negative_flow is the number of days with negative flow
+qshift is the constant added to each daily discharge value to make
+all discharge values greater than 0 (the attribute is in cubic meters
+per second).
 }
 \description{
 Imports daily data from NWIS web service. This function gets the data from here: \url{https://waterservices.usgs.gov/}
@@ -65,6 +73,10 @@ Imports daily data from NWIS web service. This function gets the data from here:
 
 Daily <- readNWISDaily('01594440','00060',
                        '2004-01-01', '2024-03-31')
+attr(Daily, "number_of_zero_flow")
+attr(Daily, "number_of_negative_flow")
+attr(Daily, "qshift")
+
 DailySuspSediment <- readNWISDaily('01594440','80154',
                                    '1985-01-01', '1985-03-31',
                                    convert = FALSE)

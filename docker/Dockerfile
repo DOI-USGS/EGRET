@@ -6,6 +6,7 @@ RUN apt-get update -qq && apt-get -y --no-install-recommends install \
   r-cran-rmarkdown \
   r-cran-knitr \
   r-cran-devtools \
+  r-cran-here \
   r-cran-tidyverse \
   r-cran-dataretrieval \
   r-cran-survival \
@@ -27,6 +28,12 @@ RUN apt-get update -qq && apt-get -y --no-install-recommends install \
   && apt-get install -y pandoc \
   && rm -rf /var/lib/apt/lists/*
 
+# Run as an unprivileged user instead of root.
+RUN groupadd ci \
+  && useradd --gid ci --create-home --shell /bin/bash ci
+
+USER ci
+WORKDIR /home/ci
 
 
 

@@ -2,7 +2,7 @@
   if (!interactive()) {
     return()
   }
-  EGRET_version = utils::packageVersion("EGRET")
+  EGRET_version <- utils::packageVersion("EGRET")
   packageStartupMessage(
     "EGRET ",
     EGRET_version,

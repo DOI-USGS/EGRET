@@ -398,20 +398,19 @@ fill_missing_daily <- function(
   )
 
   if (fill_type == "interpolation") {
-    q = df[[value_col]]
+    q <- df[[value_col]]
   } else {
-    q = log(df[[value_col]])
+    q <- log(df[[value_col]])
   }
-  
+
   Q_interp <- zoo::na.approx(q, maxgap = maxgap, na.rm = FALSE)
   df[[qualifier_col]][is.na(df[[value_col]])] <- "INTERPOLATED"
-  
+
   if (fill_type == "log_interp") {
     Q_interp <- exp(Q_interp)
   }
-  
-  df[[value_col]][is.na(df[[value_col]])] <- Q_interp[is.na(df[[value_col]])]
 
+  df[[value_col]][is.na(df[[value_col]])] <- Q_interp[is.na(df[[value_col]])]
 
   # If gaps were too big, remove fit label:
   df[[qualifier_col]][is.na(df[[value_col]])] <- ""

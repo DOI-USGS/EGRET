@@ -50,7 +50,7 @@ join_qw_uv <- function(
 
   x <- x[order(qw_date)]
 
-  x_tib <- as_tibble(x)
+  x_tib <- dplyr::as_tibble(x)
 
   if (!is.na(flow_val) | flow_val != "") {
     x_tib$flow_uv <- x_tib[[flow_val]]
@@ -75,22 +75,23 @@ join_qw_uv <- function(
   )
 
   x_tib <- x_tib |>
-    mutate(
+    dplyr::mutate(
       delta_time = difftime(qw_date, uv_date, units = "hours"),
-      qw_val_uv = if_else(
+      qw_val_uv = dplyr::if_else(
         abs(as.numeric(delta_time)) >= hour_threshold,
         NA,
         qw_val_uv
       ),
-      qualifier = if_else(
+      qualifier = dplyr::if_else(
         grepl(paste(toMatch, collapse = "|"), toupper(qw_rmk)),
         "<",
         ""
       ),
-      value = if_else(qualifier == "<", qw_det_val, val_qw),
+      value = dplyr::if_else(qualifier == "<", qw_det_val, val_qw),
       date = as.Date(qw_date)
     ) |>
-    select(any_of(c(
+    dplyr::filter(!is.na(qw_val_uv)) |>
+    dplyr::select(any_of(c(
       "uv_date",
       "qw_date",
       "delta_time",
@@ -102,7 +103,7 @@ join_qw_uv <- function(
       "flow_uv",
       "flow_rmk_uv"
     ))) |>
-    rename(dateTime = qw_date)
+    dplyr::rename(dateTime = qw_date)
 
   compressedData <- EGRET::compressData(
     x_tib[, c("date", "qualifier", "value")],
@@ -110,10 +111,10 @@ join_qw_uv <- function(
   )
   Sample <- EGRET::populateSampleColumns(compressedData)
   Sample <- Sample |>
-    left_join(
+    dplyr::left_join(
       x_tib |>
-        select(-qualifier) |>
-        rename(
+        dplyr::select(-qualifier) |>
+        dplyr::rename(
           qw_dateTime = dateTime,
           uv_dateTime = uv_date,
           Date = date,

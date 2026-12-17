@@ -70,3 +70,14 @@ docker/*
 ^[.]?air[.]toml$
 ^\.positai$
 ^\.claude$
+vignettes/AbruptButLasting.Rmd
+vignettes/Blackwood.vFSP.RData
+vignettes/annualEstimatesBoth.R
+vignettes/BoxStdResid.R
+vignettes/eListNO3.RData
+vignettes/eListpH.RData
+vignettes/eListTurb.RData
+vignettes/makeFakeYear.R
+vignettes/staticModelPlot.R
+vignettes/TurbElist.RData
+

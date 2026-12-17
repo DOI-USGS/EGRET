@@ -205,7 +205,7 @@ plotConcTimeSmooth <- function(
   } else {
     ""
   }
-  qExpress = qUnit@qUnitExpress
+  qExpress <- qUnit@qUnitExpress
 
   yMax <- max(y, na.rm = TRUE)
   yTop <- concMax

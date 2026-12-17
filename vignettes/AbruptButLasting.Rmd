@@ -1,0 +1,1059 @@
+---
+title: "Abrupt But Lasting Change in Water Quality"
+author: "Robert M. Hirsch, Research Hydrologist Emeritus, USGS"
+date: "2026-09-30"
+output: 
+  rmarkdown::html_vignette:
+    fig_height: 5
+    fig_width: 7
+vignette: >
+  %\VignetteIndexEntry{Abrupt But Lasting Change in Water Quality}
+  \usepackage[utf8]{inputenc}
+  %\VignetteEngine{knitr::rmarkdown}
+resource_files:
+  - staticModelPlot.R
+  - makeFakeYear.R
+  - BoxStdResid.R
+  - annualEstimatesBoth.R
+  - 
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 9,
+  fig.height = 6
+)
+```
+
+# Introduction
+
+This article presents a practical workflow for identifying, visualizing, and modeling abrupt but lasting changes in water quality using EGRET-compatible tools.  EGRET is the R package "Exploration and Graphics for RivEr Trends" which is based on the statistical method WRTDS.
+
+The default assumption for WRTDS (Weighted Regressions on Time, Discharge, and Season) models is that the behavior of the water quality variable of interest, expressed as a function of discharge and season, changes gradually over a period of years.  This is based on the idea that water quality changes in most watersheds are a response to many drivers that are changing gradually in the watershed.  These drivers may include the evolution of land use (e.g. agricultural to urban), changes in agricultural practices (e.g. new best management practices, changing crop types, changing amounts and methods of fertilizer or manure application), or changes in wastewater treatment across many treatment plants.  In all these instances the changing water quality comes about as the many actors make similar changes but the implementation of these changes is spread over many years across the set of actors.  
+
+However, there are known to be exceptions to this default conceotyak model of water quality change.  The exceptions are situations where a relatively sudden event in the watershed causes not only an immediate water quality response, but the event also leads to watershed changes which may have a long-lasting impact on water quality.  The definition of "long-lasting" depends on the time scale of measurement and the time scale of the driving event.  This article uses two case studies that use a variety of modeling approaches to explore such abrupt but lasting changes. In the first of these examples, the triggering event lasts for many months and the effect appears to last for several years.  In the second example, the event lasts only a few days and the effect may be only a month or two in duration.
+
+The article provides code and examples of graphical or tabular outputs tailored to these kinds of situations.  The article is written for an audience that already understands WRTDS and the EGRET software.  All of the software provided can be thought of as add-ons to EGRET.  They build on the data structures used in EGRET.  The functions that are shown in this article are written to be general purpose.  Readers are encouraged to copy them and use them in their own work.  Even though the article includes details about the implementation of the code, most of the text and figures should be understandable by individuals who are familiar with water quality and basic statistical principles.  
+
+## Example 1: Extreme high flow year, set off by an atmospheric river, influences very fine particle transport in a tributary to Lake Tahoe, California
+
+Blackwood Creek is the Lake Tahoe watershed in California with a drainage area of 28 square miles at the monitoring location (it is Blackwood Creek near Tahoe City, CA, USGS-10336660).  The water quality variable of interest here is called "very fine sediment particles" (vFSP) which the number of particles per liter of water, in the size range of 1.00 to 4.76 microns.  These particle counts are of great importance in this watershed because it has been shown that these very fine particles have a major influence on the clarity of the water in Lake Tahoe.  A high level of water clarity is a very important water quality objective for the protection of this high-quality resource.
+
+As one would expect, high streamflows drive high levels of vFSP counts in this watershed, but typically those high levels of vFSP counts decline with the passage of the high flow event.  However, water year 2017 was an exception to this pattern.  This was a water year in which atmospheric rivers were very focused over the Lake Tahoe region creating very high flow conditions for many months starting in the late fall of 2016 and through the snowmelt season in the spring of 2017.  In aggregate, the streamflow for this period was more than 20% higher than the amount in the second highest year in the entire 65-year streamflow record for Blackwood Creek.  What the data reveal is that for the years after the end of this very wet year the vFSP counts persisted (at least through about 2023) in being very high compared to what had been observed in the years prior to 2017.  This suggests that the single high flow year has "reset" the watershed conditions such that for any given amount of streamflow and time of year, the vFSP counts continue to be much higher than they would have been for the years prior to 2017.  This lasting impact is also noted in most of the other monitored watersheds in the Lake Tahoe basin, suggesting that this was not the result of some incident that was local to this watershed, but rather was a response to a regionally significant precipitation year.
+
+This example comes from a report that is currently in preparation "Tributary Nutrient and Sediment Loads -- Trends and Impacts Relationship Related to Clarity in Lake Tahoe, Nevada-California", by David W. Smith, Ramon C. Naranjo, Joseph Domagalski, and Robert M. Hirsch.  The methods used in this report are similar to a published report on fire impacts in the Colorado Front Range.  That paper is:  Ruckhaus, Manya H., David W. Clow, Robert M. Hirsch, and Tanner W. Chapin. "Characterising Water‐Quality Response After the 2020 Cameron Peak Fire Using a Novel Application of the Weighted Regressions on Time, Discharge and Season Method." Hydrological Processes 39, no. 6 (2025): e70178.  To the best of my knowledge this is the only published paper to date that uses the approach described here.
+
+## Example 2: Sewer rupture causing a spill of raw sewage into the Potomac River just upstream of Washington DC.
+
+On January 19, 2026, a large regional interceptor sewer ruptured about 8 km upstream of Washington DC on the Potomac River.  The rupture resulted in about a million cubic meters (around 300 million gallons) of raw sewage entering the river.  The raw sewage spilled into the Potomac River for about 5 days until it could be diverted so that repairs could take place.  During those 5 days the effluent discharge was about 4% of the total river flow in this reach.  These were days of extremely low flow at this location, about 18% of the long-term (96 year record) average discharge at the site.  The USGS operates a streamgage with a real-time, high-frequency multiparameter sensor located about 6 km downstream of the rupture (it is at Potomac River near Washington, DC, Little Falls Pump Station, USGS-01646500). The rupture was on the left bank of the river and the monitor is also located on the left bank.  High frequency data at this site include stage, discharge, dissolved oxygen, nitrate plus nitrite, pH, specific conductance, water temperature, and turbidity.  Turbidity is likely a good indicator of other variables, such as bacterial counts, which were of great interest to public health officials and members of the community.  What we can observe in the turbidity record is an immediate (less than 24 hours) increase in turbidity, above what would be expected given the discharge and time of year, but more importantly, the increase in turbidity appears to have lasted for about two months after the spill had come under control.  Other variables monitored (pH and nitrate plus nitrite) are also likely to be useful indicators of the raw sewage spill.  We will see in this example that the evidence is unclear about possible impacts several months beyond the spill.  Being able to quantify the size and degree of the departure from expected turbidity levels provides a line of evidence showing that initially the rupture may have created a buildup of particulate matter immediately downstream of the rupture that caused elevated turbidity levels for a few weeks. But after a couple of months it appears that this source of excess particulates was probably exhausted and the elevated turbidity episode ended.  This is an example of a very short driving event (a matter of days) leading to a "lasting change" over a period that may have lasted much longer (perhaps a few months).
+
+# Exploring the Blackwood Creek data set
+
+We will start by looking at the Blackwood Creek data set, first to see what we would conclude using the standard WRTDS assumptions.  Then we will then see if this concept of abrupt but lasting impact might be the right way to characterize the situation.  The sequence of analyses shown in this example includes several approaches to looking at the data.  Undertaking all of these in any particular written report would probably be considered excessive, but the idea in this article is to show a diverse set of approaches that the data analyst might want to choose from.
+
+We will begin with by loading an eList for this data set that has already been created.
+
+*A note for those not familiar with EGRET, an eList is an object in R which contains all of the data that are going to be used in the analysis: the sample values, the daily mean discharge values for all days in the period for which we have the water quality samples, and a wide range of meta-data.  After the eList is created it is then augmented with a representation of the WRTDS statistical model and estimated results for each day in the period being evaluated.*
+
+```{r, echo = TRUE}
+library(EGRET)
+library(EGRETci)
+library(lubridate)
+library(knitr)
+source(file = here::here("vignettes/staticModelPlot.R"))
+source(file = here::here("vignettes/makeFakeYear.R"))
+source(file = here::here("vignettes/BoxStdResid.R"))
+source(file = here::here("vignettes/annualEstimatesBoth.R"))
+load(file = here::here("vignettes/Blackwood.vFSP.RData"))
+eList <- eListRaw
+nSamples <- length(eList$Sample$Date)
+nDays <- length(eList$Daily$Date)
+start <- eList$Daily$DecYear[1]
+end <- eList$Daily$DecYear[nDays]
+cat("\n\n number of samples is", nSamples)
+cat("\n number of days in record is", nDays)
+cat("\n Daily record runs from", start, " to ", end, "\n")
+plotConcQ(eList, logScale = TRUE)
+```
+
+What the figure above shows is that particle counts varies by over four orders of magnitude and is strongly related to discharge.  This relationship would not be represented well by either a linear or quadratic relationship (in log-log space) and is strongly heteroscedastic.  Next we can fit a regular WRTDS model to this data set and look at the residuals from that model as a function of time.
+
+## Fitting a regular WRTDS model and then looking at the residuals from that fit
+
+A programming note here:  I'm going to use runSeries() to fit this model.  The results are the same as I would get from modelEstimation() but I want to use it, because later I will be using the "wall" feature of runSeries() and I want to assure consistency between the two models being considered.  
+
+```{r, regularWRTDS, cache = TRUE, echo = TRUE}
+eList <- runSeries(eList, windowSide = 0, wall = FALSE, verbose = FALSE)
+eList <- WRTDSKalman(eList, verbose = FALSE)
+```
+
+
+```{r, echo = TRUE}
+plotConcHist(eList, plotAnnual = FALSE, plotGenConc = TRUE)
+plotFluxHist(eList, plotAnnual = FALSE, plotGenFlux = TRUE)
+boxStdResid(eList)
+```
+
+What do we see?  The first two of the figures above indicate that flow normalized concentrations generally fall slightly from 2003 through about 2016 and then begin to rise rather steeply to the end of the record.  By the way, the red dots here are the WRTDS-Kalman estimates (see <https://doi-usgs.github.io/EGRET/articles/WRTDSK.html> for an explanation of WRTDS-Kalman estimates).  Also note that the units on flux are not really meaningful, because the data are measured as counts rather than mass.  The real flux units aren't important here, we are really just thinking of this flux as an indicator of vFSP entering Lake Tahoe from this one tributary.  The plot for flow normalized flux generally rises from 2003 all the way to the end of the record in 2023.  Note that the flow normalized values are higher than almost all of the annual Kalman estimates of flux, but there are two years where the annual Kalman estimates are very much higher than the flow normalized values.  These are two very high flow years, 2006 and 2017.  This feature, having the flow normalized curve lie above the vast majority of the data points, is something we should expect when the variable being evaluated has a very high positive skewness (due to the strong upward curvature of the concentration versus discharge relationship).  The flow normalized curves are a kind of running mean value, and the mean of a random variable with a high positive skewness will always plot higher than the bulk of the data. 
+
+The final figure above really tells us that there is a serious inadequacy of the WRTDS model we have fitted here.  What is shown is a set of boxplots, by water year, for all of the standardized residuals from the fitted WRTDS model.  The standardized residual, is computed in natural log space.  It is (ln(observed concentration) - yHat) / SE, where yHat is the WRTDS estimate of ln(concentration) for the given day, and SE is the WRTDS estimate of the standard error of that estimate for that day.  A perfect model would show boxes all with medians close to zero and symmetrical around zero and with similar inter-quartile ranges.  What we actually see here is a serious mis-fitting of the model for the string of years from 2011 through 2017.  Every one of these years has a median error that is negative, and several of them have around three-quarters of their residuals in the negative range.  This means that the model is substantially over-estimating concentrations throughout this whole period of 2011 through 2017.  The reason for this misfitting is that for the years starting with 2018 through the end of the record the concentrations are dominantly higher than what the pre-2017 record would suggest they should be.  This departure from the behavior prior to 2018 causes the predicted concentrations to be consistently too high in the several years up through 2017.  I believe that it would be a mistake to use this model to describe the trend in the record.
+
+I've included the code for this boxplot figure here.
+
+```{r}
+boxStdResid <- function(eList) {
+  # this function computes the standardized residuals from a fitted WRTDS model
+  # and plots the standardized residuals by year
+  INFO <- getInfo(eList)
+  note <- if (INFO$wall == TRUE) "Modeled with Wall" else "Standard WRTDS model"
+  Sample <- getSample(eList)
+
+  Sample$StdResid <- (log(Sample$ConcAve) - Sample$yHat) / Sample$SE
+  title <- paste(INFO$station_nm, INFO$paramShortName, "\n", note)
+  boxplot(Sample$StdResid ~ Sample$waterYear, main = title)
+  abline(h = 0, col = "red")
+  box()
+}
+
+```
+
+
+## The alternative approach: Piece-wise estimation of the WRTDS model
+
+The alternative is to build a model that is really the combination of two models, one that runs from the beginning of the record and ends at the end of water year 2016, and the other that starts at the beginning of water year 2017 and runs to the end of the record.  Fortunately there are enough data on either side of that to enable us to create these two WRTDS models.  In our documentation for EGRET, we refer to this break-point as "the wall."  A better way to express what we are trying to achieve here is that we are doing "piecewise estimation of the WRTDS model" wherein the model of the earlier period is determined only on the basis of data from before the break-point and the model for the later period is determined only on the basis of data from after the break-point.
+
+The EGRET software allows us to do this by running runSeries() with the wall = TRUE.  We are going to specify the end of the first period as the last day of water year 2016.  The placement of this breakpoint is a judgment call, but it is based on the hypothesis that the heavy precipitation of 2017 water year is what initiated this "reset" of the watershed.  The discharge record shows the unusually high discharges starting in the fall of 2016 and for simplicity we will place the end of the first period at the end of water year 2016. The exact placement shouldn't make very much difference in the result.  
+
+What follows is the implementation of this approach, in which we create a new WRTDS model which we call "eListWall".
+
+```{r, wallWRTDS, cache = TRUE, echo = TRUE}
+eListWall <- runSeries(
+  eListRaw,
+  windowSide = 0,
+  wall = TRUE,
+  sample1EndDate = "2016-09-30",
+  verbose = FALSE
+)
+eListWall <- WRTDSKalman(eListWall, verbose = FALSE)
+```
+
+```{r, echo = TRUE}
+plotConcHist(eListWall, plotAnnual = FALSE, plotGenConc = TRUE)
+plotFluxHist(eListWall, plotAnnual = FALSE, plotGenFlux = TRUE)
+boxStdResid(eListWall)
+```
+
+Let's look at the output of the two approaches side-by-side, with the simple WRTDS model on the left and the piecewise model on the right.
+
+```{r, fig.show = "hold", out.width = "49%"}
+plotConcHist(eList, plotAnnual = FALSE, plotGenConc = TRUE)
+plotConcHist(eListWall, plotAnnual = FALSE, plotGenConc = TRUE)
+```
+
+```{r, fig.show = "hold", out.width = "49%"}
+plotFluxHist(eList, plotAnnual = FALSE, plotGenFlux = TRUE)
+plotFluxHist(eListWall, plotAnnual = FALSE, plotGenFlux = TRUE)
+```
+
+```{r, fig.show = "hold", out.width = "49%"}
+boxStdResid(eList)
+boxStdResid(eListWall)
+```
+
+The plots based on the piecewise model tell a rather different story from what we saw with the original simple WRTDS model.  The flow-normalized records (the green lines) start and end at about the same values with the piecewise model compared to the simple model, but the temporal pattern is quite different.  Focusing on flux here, we see that with the piecewise model we see a gradual decline from about 2009 through 2016, followed by an abrupt rise in 2017 and then a continued gradual rise past that time.  In contrast, the simple WRTDS simply suggests a very gradual increase from about 2010 all the way through 2023.  The boxplots of residuals by year show a much more even distribution of residuals in the years leading up to 2017 and even beyond 2017.  However, the figure does suggest that there can be entire years where the standardized residuals are strongly positive (2009, 2010, and 2021) or strongly negative (2007, 2011, 2020, and 2022).  This suggests that the behavior of the system does undergo significant shifts up or down, that can last for as much as a year.
+
+Overall, I believe that the second model, using piecewise model estimation provides a much more appropriate descriptor of the system than the original WRTDS model.
+
+## Assessing the statistical significance of the shift
+
+Up to this point in the analysis the conclusions have been rather "seat-of-the-pants" versus the use of an objective statistical test for there being an abrupt change.  We can go down this quantitative road to see if we can get good statistical support for the idea that the recent years (say water years 2018 through 2023) are really different from the years before the big 2017 flow event.  Because there seem to be some gradual trends over the period 2003 - 2016 I'm going to confine my analysis to an equal sized set of years before and after 2017.  We will compare the group of 6 years (2011 - 2016) to the 6 years after (2018 - 2023).  I'm leaving out 2017 because it might be thought of as a transition year and not indicative of either the "before" or "after" periods.  Also, 2017 was such a different year than the other 12 years being considered here. The extreme flow conditions of 2017 could cloud the analysis.
+
+In EGRET we have a way of doing this kind of analysis and it is done with the function runGroups() and runGroupsBoot().  What this combination of functions do is to allow us to ask the question: Is the "behavior" of the system really different between these two groups of years.  When I say "behavior" it refers to how concentration varies as a function of discharge and time of year.  
+
+Here's the application of the code.
+
+```{r, runGroups, cache = TRUE, echo = TRUE}
+groupsOut <- runGroups(
+  eListRaw,
+  windowSide = 0,
+  group1firstYear = 2010.75,
+  group1lastYear = 2016.75,
+  group2firstYear = 2017.75,
+  group2lastYear = 2023.75,
+  wall = TRUE,
+  sample1EndDate = "2016-09-30",
+  paStart = 10,
+  paLong = 12,
+  verbose = FALSE
+)
+```
+
+Let's look at the output.
+
+```{r, echo = TRUE}
+print(groupsOut)
+```
+
+This output looks complex because it was designed to convey some information about generalized flow normalization, which we are not using here.  The way to interpret this information is this.  (For this discussion I'm dividing all the values shown by 10^6 to make them easier to grasp).  Estimated concentration for group 1 (the early years) is 15.0 and for group 2 it is 25.3 (the values shown under x10 and x20 for concentration).  The difference between them is + 10.3 (the value under total change for concentration).  Similarly for flux the estimate goes from 2.4 up to 6.8 between the two groups for a total change of + 4.3.  These are really huge changes in flow normalized values.  
+
+Now we can do the bootstrap test to evaluate the size and significance of the change between these two periods.  We will do it here with 200 bootstrap replicates.  Frankly, we could do a good job with even fewer than that because the change is so strong.
+
+```{r, groupsBoot, eval=FALSE}
+bootOut <- runGroupsBoot(eListRaw, groupsOut, nBoot = 200)
+```
+
+```
+## 
+##    BLACKWOOD C NR TAHOE CITY CA 
+##    vFSP
+##    Water Year 
+## 
+##  Change estimates for
+##  average of 2017.75  through 2023.75  minus average of 2010.75  through 2016.75 
+## 
+##  Sample data set was partitioned with a wall at  2016-09-30 
+## 
+## 
+## 
+## Should we reject Ho that Flow Normalized Concentration Trend = 0 ? Do Not Reject Ho
+##  best estimate of change in concentration is 10355398 mg/L
+##   Lower and Upper 90% CIs -7880394 21924881
+##  also 95% CIs -16020601 26949290 
+##  and 50% CIs 5701515 14318158
+##  approximate two-sided p-value for Conc      0.24
+##  Likelihood that Flow Normalized Concentration is trending up = 0.878  is trending down = 0.122
+## 
+## Should we reject Ho that Flow Normalized Flux Trend = 0 ? Do Not Reject Ho
+##  best estimate of change in flux is  4324278 10^6 kg/year
+##   Lower and Upper 90% CIs -10109940 10052847
+##  also 95% CIs -14787735 18551381 
+##  and 50% CIs 1551035 6248924
+##  approximate two-sided p-value for Flux      0.38
+##  Likelihood that Flow Normalized Flux is trending up = 0.813  is trending down = 0.187
+## 
+##  Upward trend in concentration is likely 
+##  Upward trend in flux is likely
+##  Downward trend in concentration is unlikely 
+##  Downward trend in flux is unlikely
+```
+
+This output is a bit obscure, partly because the size of the numbers are so large and also because the units aren't actually the real thing (mg/L and 10^6 kg/year), but they are perfectly good for getting at the relative magnitude of the changes.
+
+The groupsOut output tells us this (again, I'm just dividing all the numbers by 10^6).  For concentration the first group mean is 15.0 and the second group mean is 25.3 (the entries under x10 and x20) so the change is +10.3 or + 69%.  For flux the first group mean is 24.3 and the second group mean is 67.5 so the change is +43.2 or 178%.  So, these are really big changes.  Remember that these are flow-normalized values, so they are integrated over the flow duration curve and it is the same flow duration curve for both groups.
+
+The runGroupsBoot() output tells us that the 90% confidence interval on the change in concentration runs from -7.9 to +21.9.  The likelihood that the trend in concentration is positive is 0.878 which we characterize as a likely upward trend.  For flux the 90% confidence interval on the change runs from -10.1 to +10.0.  The likelihood that the trend in flux is positive is 0.813 which we also characterize as likely. Overall, I think we can say that although the best estimates of the change in magnitude of either concentration or flux is quite large (+69% and +178% respectively) the statistical certainty of the results are only moderately strong.  That apparent contradiction comes from the fact that the underlying variability is so large that it is difficult for the results to come out as highly certain.  But still, there is roughly a 9 in 10 chance that flow-normalized concentration has actually gone up and roughly a 4 in 5 chance flow-normalized flux has actually gone up between these two periods.  In plain language I would say, that I feel pretty confident that concentration and flux have both gone up from the earlier period to the later period and that the percentage changes are probably quite large.
+
+## Another way of looking at the change around 2017
+
+We can take a look at the individual years starting with 2017 and pose this question (I'll frame it here for flux but we could do it for concentration as well).  I'm going to assume here that the best way to model the system is to do the piecewise WRTDS model estimation with the break coming at the start of water year 2017.  I'm then going to do a kind of thought experiment to evaluate the change.  The alternative model for my thought experiment I'm going to call a "static WRTDS model". What is this "static WRTDS model?"  We will start by estimating the WRTDS model up through the end of water year 2016 in the normal way, but will not make any use of the data from water year 2017 and subsequent years. That is, we put up a wall at the end of 2016.  For the static WRTDS model we will create a world in which the model, as we might view it using a WRTDS contour plot, just repeats itself year after year indefinitely as far forward in time as we care to take it.  We could think of it as a "stationary" or "static" WRTDS model going forward from the end of water year 2016.  So then, we can take any combination of time (including time of year) and discharge from the post-2016 record and compute what we think concentration would have been at that time of year and discharge during the final year of that estimated WRTDS model.  
+
+A concrete way of thinking about this static model is this:  We print out the WRTDS contour plot.  The contours show the expected value of concentration as a function of time (on the horizontal axis) and discharge (on the vertical axis). This version of the contour plot is based only on pre-2017 water year data.  Then we make a copy of that plot (which ends at the end of water year 2016) take a pair of scissors and cut off the final 12 months of the contour plot.  We then make many copies of that final water year of the contour plot.  We then tape one of the copies onto the end of the full original plot, then take another one of these 1-year contour plots and tape it on the end of that extended plot, and keep doing that until we have a contour plot that takes us all the way up to the end of the record.  As a result of this copy and paste process we have a contour plot that just repeats itself all the way from 2016.75 out to 2023.75.  Then our thought experiment just keeps using this static model over and over again in the later years to be used to make "predictions" all the way to 2023.75.  
+
+To illustrate this idea we can look at two versions of the WRTDS contour plot, shown here for the period 2010.75 through the end of the the record (2023.75).  The first version show the WRTDS model using piecewise estimation, with the breakpoint for the estimation at 2016.75.
+
+## Contour plot for the piecewise WRTDS model
+
+```{r, echo = TRUE}
+# note that we need to do the contour levels as a log scale
+# because of the huge range of the values
+levels <- 100000 * c(5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000)
+plotContours(
+  eListWall,
+  yearStart = 2010,
+  yearEnd = 2023.75,
+  contourLevels = levels,
+  flowDuration = FALSE,
+  vert1 = 2016.75
+)
+```
+
+I think this is probably about the best representation of how the system changes starting with water year 2017.  
+
+Next we can show the "static model" where the model for water year 2016 simply repeats itself year after year all the way to the end of the record.  This is the "copy and tape" version described above.  
+
+## Contour plot for the static WRTDS model
+
+```{r, echo = TRUE}
+eListStatic <- eListWall
+goodSurfaces <- eListWall$surfaces
+newSurfaces <- goodSurfaces
+for (i in 237:349) {
+  ii <- i - 236
+  ij <- ii / 16
+  iadj <- ceiling(ij)
+  j <- i - (iadj * 16)
+  newSurfaces[, i, ] <- goodSurfaces[, j, ]
+}
+eListStatic$surfaces <- newSurfaces
+plotContours(
+  eListStatic,
+  yearStart = 2010,
+  yearEnd = 2023.75,
+  contourLevels = levels,
+  flowDuration = FALSE,
+  vert1 = 2016.75
+)
+```
+
+The two things that distinguish these two models from each other are that 1) in the static model there is no abrupt change at 2016.75 whereas the piecewise model does have an abrupt change at that time, and 2) the static model doesn't evolve after the break, it just repeats itself year after year whereas the piecewise model does evolve over time.  We can think of the static model like a null hypothesis.  The static model just assumes that the way the system behaved in water year 2016 simply repeats itself year after year into the future. 
+
+## How might we use the static model to explore the change
+
+One way to use the static model is to take each observed concentration value and use this static-WRTDS model to estimate the conditional distribution of concentration for the time of year and discharge.  The assumptions are that the conditional distribution of the natural log of concentration is normal, and the mean is what WRTDS calls yHat, and the standard deviation is what WRTDS calls SE.  Both yHat and SE are functions of the specific values of discharge and time corresponding to that observation.  Of course we don't use a scissors and tape to implement the static model.  What we actually do is trick the model by substituting a value of DecYear for that observation (call that FakeDec).  We program it so that for any given value of DecYear after 2016.75 we construct a FakeDec such that the decimal part of FakeDec is the same as the decimal part of the actual DecYear.  But the part of FakeDec to the left of the decimal point is a value that results in FakeDec being between 2015.75 and 2016.75. Another way of saying it is that to compute FakeDec we subtract an integer from DecYear, such that the resulting FakeDec lies between 2015.75 and 2016.75. Then we take the FakeDec and LogQ for each observation from after 2016.75 and plug it into the WRTDS model estimated using only the data from before 2016.75.
+
+The code for makeFakeYear() is included below.  The two arguments to this function are:
+* Dec, which is a vector of decimal years
+* split, a real number which is the decimal year representation of "the wall"
+
+In our example, split would be equal to 2016.75
+
+```{r}
+makeFakeYear <- function(Dec, split) {
+  # Dec is a vector of decimal dates
+  # split is the wall
+  decimalPart <- Dec - trunc(Dec)
+  fractBreak <- split - trunc(split)
+  wholeBreak <- trunc(split)
+  fakeDec <- ifelse(
+    decimalPart >= fractBreak,
+    wholeBreak + decimalPart,
+    wholeBreak + 1 + decimalPart
+  )
+  fakeDec <- ifelse(Dec >= split, fakeDec, Dec)
+  return(fakeDec)
+}
+```
+
+## First experiment, looking at actual data points
+
+We could take the "static WRTDS model" which is the fitted WRTDS model up through the time of the wall (in our example 2016.75) and repeat the last year over and over after 2016.75.  From this we create a graphic showing every sampled day depicted in a vertical symbol showing the median estimate of concentration, the 50% prediction interval, and the 90% prediction interval, and then superimpose on that symbol, the actual observed value on that day.  If our model was perfect we would see about half our actual values above and below the median, about a quarter above the 75th percentile and a quarter below the 25th percentile, and 5% above the top of the 90% prediction interval and about 5% below it.  If the result departs substantially from that pattern, then we have a way of visualizing the size of the change that took place starting in Water Year 2017.  
+
+Here is how we implement it.
+
+```{r, echo = TRUE}
+staticModelPlot(
+  eListRaw,
+  splitDate = "2016-10-01",
+  startPlot = "2012-01-01",
+  endPlot = "2023-12-31"
+)
+yTicks <- c(0.1, 1, 10, 100, 1000, 10000)
+atyTicks <- log(yTicks * 1000000)
+axis(4, at = atyTicks, labels = yTicks)
+text(
+  x = 2025.2,
+  y = 17,
+  "Millions of counts per liter",
+  srt = 270,
+  xpd = NA,
+  cex = 1.25
+)
+for (i in 1:6) {
+  abline(h = atyTicks, lwd = 0.75, col = "blue")
+}
+```
+
+There's a lot going on in this figure.  Each dot is a sample value for the whole period from 2012 through the end of the record in 2023.  There is a vertical red symbol for each sample.  The wide part of the vertical red symbol covers the 25th to 75th percentile of the predicted concentration.  The narrow part of the vertical red symbol covers the 5th to 95th percentile.  The horizontal red bar is the predicted median for that day. (Depending on amount of time covered in the figure this horizontal red bar can be hard to see, but it is always half way between the top and bottom of the vertical red symbol.  The code for staticModelPlot() could easily be modified for a particular application to make these horizontal marks more visible.  Note that because WRTDS uses the assumption that the conditional distribution of concentration is log normal, that means that when plotted on a log scale, as this figure is, the red symbols are always symmetrical about the median value.  The blue vertical line marks what we call "the wall".  That means that for any time before it, the WRTDS model is based only on data collected from before that date.  If we think about how the calculations are made anywhere to the right of the blue line, the process is this.
+
+For any given sample we compute a "FakeDec" value which is the actual DecYear value for that sample minus some integer (>=0) value for which that FakeDec value falls between the blue line and a parallel line (not shown) which is one year prior to the blue line.  The set of samples that are used to estimate the conditional distribution for that date are all the samples collected prior to the blue line.  Notice that throughout this process we make no use of any of the data to the right of the blue line, except that we show it in the form of the black dot.  So the model estimate of yHat and SE for each sample to the right of the blue line are based on the FakeDec value and the actual Q value for the sampled day.  The yHat and SE values are what we need to construct the conditional distribution (which gives us the 90%, and 50% prediction intervals and the median).  The code for producing this graphic, staticModelPlot(), is inserted below after the next set of figures.  
+
+One thing we can easily see from the plot above is that starting with water year 2017 and running through the end of the data sets, the observations are dominantly well above the conditional median and in many cases up close to or above the upper limit of the 90% prediction interval.   This means that the observed values in these years are well above what we predict only using the data up through the end of water year 2016.  Because there is a lot going on in this figure we should look at this information in a little more detail by looking at a two year segment after 2017 and a two year segment before 2017.
+
+```{r, echo = TRUE}
+staticModelPlot(
+  eListRaw,
+  splitDate = "2016-10-01",
+  startPlot = "2013-10-01",
+  endPlot = "2015-09-30"
+)
+yTicks <- c(0.1, 1, 10, 100, 1000, 10000)
+atyTicks <- log(yTicks * 1000000)
+axis(4, at = atyTicks, labels = yTicks)
+text(
+  x = 2016.0,
+  y = 17,
+  "Millions of counts per liter",
+  srt = 270,
+  xpd = NA,
+  cex = 1.25
+)
+
+for (i in 1:6) {
+  abline(h = atyTicks, lwd = 0.75, col = "blue")
+}
+# next
+staticModelPlot(
+  eListRaw,
+  splitDate = "2016-10-01",
+  startPlot = "2021-10-01",
+  endPlot = "2023-09-30"
+)
+yTicks <- c(0.1, 1, 10, 100, 1000, 10000)
+atyTicks <- log(yTicks * 1000000)
+axis(4, at = atyTicks, labels = yTicks)
+text(
+  x = 2024.0,
+  y = 17,
+  "Millions of counts per liter",
+  srt = 270,
+  xpd = NA,
+  cex = 1.25
+)
+for (i in 1:6) {
+  abline(h = atyTicks, lwd = 0.75, col = "blue")
+}
+```
+
+Looking at these two figures, without getting highly quantitative and precise about it, we can make several observations.  For the period in water years 2014 and 2015, the observations are above their conditional medians slightly fewer times than they are below and observations above the 90% prediction interval happen about as frequently as being below.  But, for water years 2022 and 2023, observations are above the conditional medians about 38 out 40 times and below about 2 out of 40 times.  The observations are above the 90% prediction interval about 13 times and is never below it.  The expected number of these values above the 90% percent prediction interval is 2 (= 0.05 * 40).  In no case does an observation plot below the 90% prediction interval.  We haven't formulated these as hypothesis tests (it would be very complex to try to do that because of the high serial correlation between samples).   Rather, this is simply a good way of visualizing the extent of the departure of the data in the later years from the predictions from the static model.  I think it is safe to say that the data for water year 2017 and beyond show a strong tendency to have very high values.  They are often nearly an order of magnitude above their conditional medians all the way to the end of the record, which is seven years after the time that the change seems to have started.  This says to me that the "lasting change" from this 2017 event is still in effect at least six years later.
+
+Here is the code that produces these graphics, staticModelPlot() except for the placement of the vertical right-hand-side axis which is created with the specific code seen above after the staticModelPlot() function.
+
+```{r}
+staticModelPlot <- function(eList, splitDate, startPlot, endPlot) {
+  # eList just needs INFO, Daily, and Sample (no model needed)
+  # splitDate  is in date form like "2016-10-01", this is the "wall"
+  # startPlot is the starting date for the plot should be at least a year before split
+  # but for more resolution it could even be after splitDate
+  #
+  # special case for pH, the data in the Sample data frame are exp(pH#
+  split <- decimal_date(as.Date(splitDate))
+  start <- decimal_date(as.Date(startPlot))
+  end <- decimal_date(as.Date(endPlot))
+  Sample <- getSample(eList)
+  INFO <- getInfo(eList)
+  Sam1 <- subset(Sample, DecYear < split)
+  DecLow <- Sam1$DecYear[1] - 0.01
+  DecHigh <- split + 0.01
+  # setting up
+  Dec <- Sample$DecYear
+  LQ <- Sample$LogQ
+  fakeDec <- makeFakeYear(Dec, split)
+  yobs <- log(Sample$ConcAve)
+  n <- length(LQ)
+  # shortening the number of cases we have to solve for, based on the limits of the graph
+  z <- data.frame(Dec, LQ, fakeDec, yobs)
+  z <- subset(z, Dec >= start & Dec <= end)
+  # here we use a direct estimate of yHat and SE using survival regression
+  # rather than using a computed surface
+  result <- runSurvReg(z$fakeDec, z$LQ, DecLow, DecHigh, Sam1, verbose = FALSE)
+  yHat <- result[, 1]
+  y05 <- result[, 1] + qnorm(0.05) * result[, 2]
+  y25 <- result[, 1] + qnorm(0.25) * result[, 2]
+  y75 <- result[, 1] + qnorm(0.75) * result[, 2]
+  y95 <- result[, 1] + qnorm(0.95) * result[, 2]
+  par(
+    las = 1,
+    tck = 0.03,
+    xaxs = "i",
+    yaxs = "i",
+    mar = c(5, 5, 5, 5) + 0.1,
+    mgp = c(3, 0.5, 0)
+  )
+  # computing scaling for horizontal lines
+  difDec <- Sample$DecYear[2:n] - Sample$DecYear[1:n - 1]
+  h <- 0.2 * median(difDec)
+  xlim <- c(start, end)
+  # finding min and max within the data
+  z <- data.frame(z, y05, y25, yHat, y75, y95)
+  ymin <- min(z$yobs, z$y05)
+  ymax <- max(z$yobs, z$y95)
+  ylim <- c(0.97 * ymin, 1.03 * ymax)
+  title <- paste(
+    INFO$shortName,
+    INFO$paramShortName,
+    "split at",
+    splitDate,
+    "\nDots are observed, Horizontal red lines are median estimates\nWide vertical bars are 50% prediction intervals, Narrow vertical bars are 90% prediction intervals"
+  )
+  ylab <- paste("natural log of", INFO$param.units)
+  plot(
+    z$Dec,
+    z$yobs,
+    pch = 19,
+    cex = 0.65,
+    col = "black",
+    xlab = "Time, in Years",
+    ylab = ylab,
+    xlim = xlim,
+    ylim = ylim,
+    cex.main = 0.9,
+    main = title,
+    axes = FALSE
+  )
+  axis(1, at = NULL)
+  axis(2, at = NULL)
+  axis(3, at = NULL, labels = FALSE)
+  for (i in 1:n) {
+    lines(
+      x = c(z$Dec[i] - h, z$Dec[i] + h),
+      y = rep(z$yHat[i], 2),
+      col = "red",
+      lwd = 2.2
+    )
+    lines(
+      x = rep(z$Dec[i], 2),
+      y = c(z$y25[i], z$y75[i]),
+      col = "red",
+      lwd = 1.7
+    )
+    lines(
+      x = rep(z$Dec[i], 2),
+      y = c(z$y05[i], z$y95[i]),
+      col = "red",
+      lwd = 0.7
+    )
+  }
+  abline(v = split, col = "blue", lwd = 2)
+
+  box()
+}
+
+```
+
+
+## Second experiment, looking at the magnitude of the change after water year 2017
+
+Another question we might pose is this:  How much difference might this abrupt shift bring about in the each of the years 2017 - 2023 compared to what we might have expected had this shift not occurred.  To approach this question we will build two models.
+
+### First model: Piecewise estimated WRTDS model
+
+In this case we will fit two entirely separate models from the data.  The first will be estimated on the basis of the data set from water year 2002 through the end of water year 2016, and it will be used to estimate concentrations and fluxes for those years.  The second will be estimated on the basis of the data set from water year 2017 - 2023 and it will be used to estimate concentrations and fluxes for those years.  In the EGRET documentation this is known as estimation using "the wall" or alternatively, we can call it "piecewise estimation".  It is easily implemented using the runSeries() function in EGRET, setting wall = TRUE and sample1EndDate = "2016-09-30".  However, in the code below we won't actually use that code, but use runSurvReg() to make estimates for each day.  Note that runSurvReg() is the EGRET function that is at the "heart" of the estimation process.  It takes a vector of dates, and a vector of discharges and a Sample data frame to estimate yHat, SE, and ConcHat for each of the values in the two input vectors.
+
+### Second model: The static WRTDS model
+
+In this case we will fit a model to all of the sample data though 2016-09-30. This will be identical to the model that was fit in the piecewise model, up through the end of water year 2016.  But for the latter part of the record it will use the water year 2016 segment of this model and repeat it year after year to the end of the record.  This is done by using a variable called fakeDec (produced by the function makeFakeYear) in place of the actual DecYear value for each day in water years 2017-2023.  It does so by subtracting an integer from the true DecYear value such that the fakeDec value lies within water year 2016. 
+
+### Estimation of both models
+
+We will use a single function (called annualEstimatesBoth()) to compute the annual mean estimates of concentration and flux.  In the output the annual set of values for the piecewise model is called tW (the W is short for "wall") and the output for the static model is called tS (the S is short for "static").  Note that I haven't really addressed the question of appropriate units here.  The measurements are unconventional and the values are very large.  I've divided all of the output values by 1*10^6 to make them more manageable.  Also note that there is no computation of flow normalized values here, nor is there any attempt to compute WRTDS-Kalman values.  We won't use Kalman estimates because they are based on having a meaningful model estimate of concentration for each sampled day, but by design in this experiment, the estimates for the static WRTDS model would be inappropriate to use, because they make no use of the later part of the data set.  Thus, we will just use the traditional annual average daily values here.  Here is the code for estimating both models.  The argument returned is a data frame of annual values for both of the models.
+
+```{r, estimateBoth, cache = TRUE, echo = TRUE}
+tOut <- annualEstimatesBoth(eListRaw, splitDate = "2016-10-01")
+```
+
+Here is the code for that
+```{r}
+annualEstimatesBoth <- function(eList, splitDate) {
+  # eList just needs INFO, Daily, and Sample (no model needed)
+  # splitDate  is in date form like "2016-10-01", this is the "wall"
+  # the splitDate is the first date after the wall
+  # there are two models, the piecewise estimated (the wall)
+  # the static model uses the first part of the piecewise and then uses the static model after
+  split <- decimal_date(as.Date(splitDate))
+  splitJulian <- julian.Date(as.Date(splitDate), origin = as.Date("1850-01-01"))
+  splitJulian <- as.numeric(splitJulian)
+  Daily <- getDaily(eList)
+  Sample <- getSample(eList)
+  INFO <- getInfo(eList)
+  firstJulian <- Daily$Julian[1]
+  nDays <- length(Daily$Julian)
+  lastJulian <- Daily$Julian[nDays]
+  endJulianBeforeWall <- splitJulian - 1
+  # computing indexes for split
+  start1 <- 1
+  end1 <- endJulianBeforeWall - firstJulian + 1
+  start2 <- end1 + 1
+  end2 <- nDays
+  Sam1 <- subset(Sample, Julian <= endJulianBeforeWall)
+  DecLow <- Sam1$DecYear[1] - 0.01
+  nObs1 <- length(Sam1$Date)
+  DecHigh <- Sam1$DecYear[nObs1] + 0.01
+  minNumObs1 <- min(0.75 * nObs1, 100)
+  minNumUncen1 <- 0.5 * minNumObs1
+  # now we will compute the estimates for the first segment of Daily
+  # need to add on columns for ConcDay and FluxDay
+  ConcDay <- rep(NA, nDays)
+  FluxDay <- rep(NA, nDays)
+  Daily <- data.frame(Daily, ConcDay, FluxDay)
+  DailyW <- Daily # this forms the basis of the Wall model
+  DailyS <- Daily # this forms the basis of the Static model
+  # now we will use the wall to estimate DailyW
+  # first part (note that Static and Wall are identical for the first part)
+  DecYear <- DailyW$DecYear[start1:end1]
+  LQ <- DailyW$LogQ[start1:end1]
+  result <- runSurvReg(
+    DecYear,
+    LQ,
+    DecLow,
+    DecHigh,
+    Sam1,
+    minNumObs = minNumObs1,
+    minNumUncen = minNumUncen1,
+    verbose = FALSE
+  )
+  DailyW$ConcDay[start1:end1] <- result[, 3]
+  DailyW$FluxDay[start1:end1] <- DailyW$ConcDay[start1:end1] *
+    DailyW$Q[start1:end1] *
+    86.4
+  DailyS <- DailyW # remember that up through the split DailyS and DailyW are the same
+  # now the second part of the record, past the wall
+  # first the wall version
+  Sam2 <- subset(Sample, Julian >= splitJulian)
+  nObs2 <- length(Sam2$Date)
+  DecLow2 <- Sam2$DecYear[1] - 0.01
+  DecHigh2 <- Sam2$DecYear[nObs2] + 0.01
+  minNumObs2 <- min(0.75 * nObs2, 100)
+  minNumUncen2 <- 0.5 * minNumObs2
+  DecYear <- DailyW$DecYear[start2:end2]
+  LQ <- DailyW$LogQ[start2:end2]
+  result <- runSurvReg(
+    DecYear,
+    LQ,
+    DecLow2,
+    DecHigh2,
+    Sam2,
+    minNumObs = minNumObs2,
+    minNumUncen = minNumUncen2,
+    verbose = FALSE
+  )
+  DailyW$ConcDay[start2:end2] <- result[, 3]
+  DailyW$FluxDay[start2:end2] <- result[, 3] * DailyW$Q[start2:end2] * 86.4
+  # now the static model
+  DecYear <- makeFakeYear(DecYear, split)
+  result <- runSurvReg(
+    DecYear,
+    LQ,
+    DecLow,
+    DecHigh,
+    Sam1,
+    minNumObs = minNumObs1,
+    minNumUncen = minNumUncen1,
+    verbose = FALSE
+  )
+  DailyS$ConcDay[start2:end2] <- result[, 3]
+  DailyS$FluxDay[start2:end2] <- result[, 3] * DailyS$Q[start2:end2] * 86.4
+  # now summarize by annual means and bring the two sets of results together
+  arW <- setupYears(DailyW)
+  arS <- setupYears(DailyS)
+  nYears <- length(arW$DecYear)
+  tOut <- array(dim = c(nYears, 6))
+  tOut[, 1] <- arW[, 1]
+  tOut[, 2] <- arW[, 2]
+  tOut[, 3] <- arS[, 3]
+  tOut[, 4] <- arS[, 4]
+  tOut[, 5] <- arW[, 3]
+  tOut[, 6] <- arW[, 4]
+  names(tOut) <- c("Year", "Discharge", "sConc", "sFlux", "wConc", "wFlux")
+  return(tOut)
+}
+```
+
+Next we will look at the outputs of the two models (I'm just doing the graphics for Flux, could could also be done for Concentration)
+
+```{r, echo = TRUE}
+tOut
+```
+
+For this application all we want from the data frame tOut is the year (tOut[,1]), the annual flux using the piecewise WRTDS (or "wall") model (tOut[,6]), and the annualflux using the static-WRTDS model (tOut[,4]).  Here is the code that turns these results into graphics.
+
+```{r, echo = TRUE}
+par(
+     las = 1,
+     tck = 0.03,
+     xaxs = "i",
+     yaxs = "i",
+     mar = c(5, 6, 5, 6) + 0.1,
+     mgp = c(3, 0.5, 0)
+)
+options(scipen = 999)
+# going to divide all the numbers by 1 billion to make them plot reasonably
+wallFlux <- tOut[, 6] / 1000000000
+staticFlux <- tOut[, 4] / 1000000000
+year <- tOut[, 1]
+ylim <- c(0.01, 100)
+xlim <- c(2000, 2025)
+title <- "Blackwood Creek, vFSP annual flux\nBlack dots use Static WRTDS model\nRed circles use piecewise estimated WRTDS model"
+plot(
+     year,
+     wallFlux,
+     pch = 1,
+     col = "red",
+     cex = 1.3,
+     xlim = xlim,
+     ylim = ylim,
+     xlab = "Water Year",
+     ylab = "Annual Flux, in billions of particles",
+     main = title,
+     log = "y"
+)
+points(year, staticFlux, pch = 19, col = "black", cex = 0.8)
+hVals <- c(0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50)
+for (i in 1:11) {
+     abline(h = hVals[i], col = "blue", lwd = 0.6)
+}
+ratios <- wallFlux / staticFlux
+xlim <- c(2016.5, 2023.5)
+ylim <- c(1, 5)
+title <- "Blackwood Creek, vFSP annual flux\nRatio of piecewise estimated fluxes to static model fluxes"
+plot(
+     year,
+     ratios,
+     pch = 19,
+     col = "black",
+     cex = 1.4,
+     xlim = xlim,
+     ylim = ylim,
+     xlab = "Water Year",
+     ylab = "Ratio of flux estimates",
+     main = title,
+     log = "y"
+)
+hVals <- c(2, 3, 4)
+for (i in 1:3) {
+     abline(h = hVals[i], col = "blue", lwd = 0.6)
+}
+tOut <- data.frame(tOut, ratios)
+tOut
+```
+
+What do these results tell us?  First is that both approaches result in exactly the same results up through water year 2016.  We also see that the piecewise WRTDS approach always produces a larger value than the static-WRTDS model, because it is responding the actual observations from the later years, and these tend to be quite high. It looks like in the initial year of the second part of the record (2017), the increase in flux, compared to what the pre-2017 model would estimate, the flux is more than 4 times what we would have expected, given the observed discharge record for 2017.  After 2017 the increase in flux seems to range from 2.1 to 3.8 times what we would have expected given the observed discharge record for that specific year.  Perhaps this ratio is declining, based on the final three years, but three values is never sufficient to really confirm a trend.  The jury is still out as to whether or not the system might be returning to a pre-2017 condition.
+
+How might we interpret what is going on here?  My own hypothesis is that the 2017 high precipitation and high flow year caused the removal of a large amount of a natural protective surface layer of soil from a large portion of the watershed.  This natural protective layer may be a result of dead organic matter (such as twigs or leaves/needles) that provide a protection of the soil from erosion in times of heavy rain or snowmelt.  Or it could be a protective layer that is a product of natural hydrophobic crusts (so called "cryptobiotic crusts") which are a common feature of soils in arid environments.  See Belnap (2006) "The potential roles of biological soil crusts in dryland hydrologic cycles". Hydrological Processes. 20 (15): 3159–3178. 
+
+I have no direct evidence for the mechanism that has led to this increase in fine particulate matter being delivered to and transported through this stream, but it seems to be a reasonable hypothesis.  Of course there are other processes related to stream bank erosion and deposition that could also help explain the change.  But, one thing that the data certainly indicate is that the effects of this 2017 high flow year likely remain in effect at least six years beyond the high flow year itself.
+
+# Uncertainty estimation
+
+Of course, we recognize that our best estimates for these two models are highly imperfect.  In fact, in this example case the amount of unexplained variation is quite large and hence, using the block bootstrap method we may find that these ratio values (in the table above) might not be significantly different from 1.0.  We can explore this question by setting up a block bootstrap process in which we re-sample the data set, creating bootstrap samples with the same sample size as the actual data set (499 samples).  These bootstrap samples are done as block bootstraps with blocks of 200-day duration (to better simulate the serial correlation present in the data set).  With each replicate the entire estimation process identical the one we saw in the previous section, and we do that a large number of times.  In this case I've done 400 bootstrap replicates (it took several hours of computer time) and then we can summarize the results across all of those replicates.
+
+```{r, bootBoth, eval=FALSE, echo = TRUE}
+nBoot <- 400
+rawSample <- getSample(eListRaw)
+rawDaily <- getDaily(eListRaw)
+INFO <- getInfo(eListRaw)
+splitDate <- "2016-10-01"
+nYears <- length(tOut[, 1])
+x <- array(dim = c(nYears, nBoot, 5))
+f <- 1000000
+for (iBoot in 1:nBoot) {
+  bootSample <- blockSample(rawSample, blockLength = 200)
+  eListBoot <- mergeReport(INFO, rawDaily, bootSample, verbose = FALSE)
+  tOutBoot <- annualEstimatesBoth(eListBoot, splitDate = splitDate)
+  x[, iBoot, 1] <- tOutBoot[, 1]
+  x[, iBoot, 2] <- tOutBoot[, 3] / f
+  x[, iBoot, 3] <- tOutBoot[, 4] / f
+  x[, iBoot, 4] <- tOutBoot[, 5] / f
+  x[, iBoot, 5] <- tOutBoot[, 6] / f
+  # in the array first dimension is year
+  # second dimension is replicate
+  # third dimension is Year, sConc, sFlux, wConc, wFlux
+  #                      1.    2.     3.     4.     5.
+}
+```
+
+{Note that I saved the output just because there was so much computer time used to create it.}
+```{r, echo = TRUE, eval=FALSE}
+save(x, file = here::here("vignettes/bootOutput.RData"))
+```
+
+```{r, echo=TRUE}
+load(here::here("vignettes/bootOutput.RData"))
+```
+
+```{r, load_stuff_from_above,  echo=FALSE}
+nBoot <- 400
+```
+
+
+Here is a short summary of the results of the block bootstrap experiment
+
+
+```{r, echo = TRUE}
+ratio <- x[,, 5] / x[,, 3]
+kTable <- matrix(nrow = 7, ncol = 5)
+for (row in 1:7) {
+  iyr <- row + 14
+  colnames(kTable) <- c(
+    "Water Year",
+    "Lower CI",
+    "Mean",
+    "Upper CI",
+    "Likelihood"
+  )
+  rVals <- ratio[iyr, ]
+  nVals <- length(rVals)
+  kTable[row, 1] <- row + 2016
+  probs <- c(0.05, 0.95)
+  qVals <- quantile(rVals, probs, type = 6)
+  kTable[row, 2] <- format(qVals[1], digits = 3)
+  kTable[row, 3] <- format(ratios[iyr], digits = 3)
+  kTable[row, 4] <- format(qVals[2], digits = 3)
+
+  nAbove <- ifelse(rVals > 1, 1, 0)
+  pAbove <- sum(nAbove) / nBoot
+  kTable[row, 5] <- format(pAbove, digits = 3)
+}
+kable(kTable)
+```
+What is being evaluated here is the ratio of the piecewise estimated (the "wall") version of the annual fluxes to the static WRTDS model (allowing no trend beyond 2016).  
+
+* Lower CI is the lower bound of the 90% Confidence Interval of this ratio
+* Mean is the best estimate of this ratio (not based on bootstrap)
+* Upper CI is the upper bound of the 90% Confidence Interval of this ratio
+* Likelihood is the likelihood that the true value of the ratio is greater than 1.0 
+
+What the results show is that there is a wide range of uncertainty over what the true ratio is.  However, we can say that it is quite likely that it is greater than 1 in every year (particularly 2017, 2019, 2020, 2021, and 2022).  On the basis of this we can be pretty confident that annual fluxes are higher than we would have expected based on a model estimated at the end of 2016.  The confidence intervals are rather large, which means that we don't have very much precision in saying what the true ratio was for any year, but for all of the years 2017-2023 our best estimate is that fluxes are probably double or even greater than double what the static model would have suggested.
+
+# Summary of the Blackwood Creek, Lake Tahoe watershed example
+
+All of these approaches point in the direction that concentrations or fluxes of vFSP in this watershed are substantially increased in water years 2017 - 2023 compared to what we would have expected based on the pre 2017 experience.  The variable of interest, vFSP, has a large amount of variability and all of the statistical models constructed here are very noisy.  Thus, there is a great deal of uncertainty about the extent of the change that took place in 2017.  But, the preponderance of the analysis shows that a change in system response happened in 2017 and that the change in the system response has not died out within the subesequent years extending out through 2023.
+
+# Moving on to the Potomac River example
+
+This event was, by comparison with the Tahoe example, much more short lived.  There is a large regional sewer line (72-inch diameter) that was constructed in 1962 to provide service to Dulles Airport and designed with sufficient capacity that it could carry the sanitary sewage from a large area of rapid population growth in suburban areas of Virginia and Maryland.  It runs parallel to the Potomac River for more than 20 miles to the site where the sewer ruptured on January 19, 2026.   The raw sewage flowed a few hundred feet into the Potomac River for about 6 days (January 19 - January 24, 2026) until most of the flow had been diverted to the C&O Canal and then back into the pipeline downstream.  Within a few more days the spill was entirely contained and repair work on the pipeline and environmental remediation of the floodplain area near the spill commenced.  The monitoring location (Potomac River at Little Falls, 01646500) is about 4 miles downstream of the rupture.  
+
+The "lasting impact" is believed to be of a much shorter time scale than what we considered in the Lake Tahoe example.  One of the questions that arose at the time of the rupture was how might the downstream impacts continue after the spill ended.  It is believed, based on simple modeling and some direct observation, that the spill temporarily overwhelmed the transport capacity of the river at the very low river discharges that existed at the time of the spill and for a few weeks after it.  We can surmise that particulate matter from the spill was deposited locally near the point where the spill entered the river and was only transported away after the first significant increase in discharge happened which was a few weeks after the rupture.  
+
+The evaluation I will show here starts with turbidity, but a similar analysis was run for pH and nitrate plus nitrite.  Excess turbidity is certainly one indicator of the influence of the rupture on the downstream reach.  One can expect significant changes in pH due to a raw sewage spill because of the large amount of ammonia or other reduced forms of nitrogen in the sewage, and these would lead to oxidation of the ammonia and that would cause a number of changes in water quality, including changes in pH.  Nitrate plus nitrite may also be another indicator of impacts of the rupture.  We might expect that nitrate plus nitrite might not become elevated by the spill, because the nitrogen in the raw sewage might mostly be in reduced forms, but after some days or weeks these oxidized forms of nitrogen might increase due to nitrification taking place in the river.  
+
+From a public health perspective the major concerns were with the microbes that were in the raw sewage.  Sampling for microbes at many locations downstream of the rupture (and one upstream of the rupture) were undertaken.  The results of this microbial sampling are crucial for public health but they have two drawbacks.  One is that there is a delay of a day or two between the time of sampling and availability of the results.  The other is that many of the locations sampled had little or no prior data and this made it difficult to put the new results in context.  Portions of the downstream reach of the Potomac have a history of sewage contamination due to combined sewer overflows so it is difficult to say what normal "background" levels of various microbial contaminants might be.  The idea I pursue here is to use some of the high frequency monitor data at the USGS site as informal surrogates for sewage contamination to shed light on how long the brief period of sewage contamination might have continued to be a major influence on water quality at this downstream location.  One wouldn't want to use this information directly in making public health decisions, but if real-time analysis of the monitoring data had been available it certainly could have provided useful context for guiding further monitoring and public health decisions.  
+
+One final detail to mention here is that the withdrawal of drinking water for Washington DC and surrounding communities comes from a few different intakes on the Potomac River.  Only one of those intakes is located downstream of the rupture.  It is the Little Falls pump station, where the USGS monitors are located.  Fortunately the Little Falls intake was not in use at the time of the rupture and was not needed for water supply during the spill event. So, drinking water quality was not a concern with this incident.  However, it is entirely likely that if future failures were to happen in this 64-year-old pipeline there could be impacts on drinking water supplies, and the USGS monitoring data could play an important role in understanding the situation during and after any such event.  Having strategies in place to rapidly interpret the data being collected at Little Falls could be of great value in a future event.  In addition, as the data interpretation (described below) indicates, it is possible that the USGS would have identified that there was some detectable precursor to the rupture of January 19.  This knowledge could have been used to mobilize emergency protocols among the responsible drinking water and public health agencies several days before this rupture happened.  But, doing so, would have required that the software and data processing protocol be set up in advance of the event so that the unusual conditions could have been identified in a timely manner and thus could have provided the basis for focused surveillance and preventive action.   
+
+## What data were available for this analysis?
+
+Unlike the Lake Tahoe example, where data collection frequencies are on the order of 25 samples per year, here we have a turbidity sensor (and several other parameters) with data collected at a 15-minute interval in the early years of the record, switching to 5-minute interval in the final year of the record.  Thus we have much higher temporal resolution here than at Lake Tahoe.  At this time we only have about 6 months of data past the rupture.  As we will see, the turbidity data two or three months out from the rupture do not seem to be influenced by the rupture.  Given the high temporal density of the data, we can think of the meaning of "long lasting" in this case as being much shorter in duration that what we observe in the Lake Tahoe case.  However, because we presently have data for such a short time after the spill, any attempt to create a meaningful statistical model of post-rupture behavior is not appropriate.  The approach here will be much simpler than the first example.  We will simply a look at how much the post rupture observations of turbidity depart from what would have been expected under non-rupture behavior as observed for the preceding few water years when the turbidity data are available.  
+
+People familiar with WRTDS might say: "Why not estimate a WRTDS model for the past six months?  There are thousands of observations available and the rule-of-thumb for estimating WRTDS models is a minimum of 100 samples."  That minimum number of samples for model estimation assumes that the samples are at much lower sampling frequencies such as weekly or monthly.  The serial correlation of the 15-minute interval data collected here is extremely high, and even if the data were collapsed down to a daily frequency, even those data would have very high serial correlation.  From an information content standpoint, for purposes of trend evaluation, these records have little more than an equivalent of about a dozen or couple of dozen samples taken over the six months.  We would only want to estimate a WRTDS model from these kinds of data after we have accumulated three or four years of such data. So, piecewise WRTDS model estimation ("the wall") is simply not appropriate here. This statement about the information content of this data set should not be taken in any way to mean that these high frequencies (many samples per day) are not worthwhile. As we shall see below, they do provide a richness of interpretation here that would be unattainable if all we had were samples taken at intervals such as weekly or monthly.  The point being made here is that WRTDS models need to be based on multiple years of sampling, no matter how high the sampling frequency is. 
+
+The retrieval and data reduction process is not described here.  I'm leaving it out in part because there are changes underway at this time in the dataRetrieval package, in response to changes in the unit value service within the USGS data system.  I believe it will be of great value to have some sample scripts developed that can turn these kinds of unit value data into data frames like those used in EGRET.  I would just note that one of the complexities that arises with retrievals of long records of unit values is that for any given parameter, such as turbidity, there can be multiple records for that parameter for a given site.  Records in which old sensors were turned off and new sensors were turned on requires careful checking and coding to take advantage of the full record that may be available.   
+
+The fact that the data are collected at 15-minute intervals (or 5 minute for the final year) can easily overwhelm the data analysis process, but we know that the data are highly serially correlated and thus, summarizing the time series down to a daily time step results in very little information loss.  So the process used here was to create a standard EGRET Sample data frame, where the "sample" data consist of daily mean turbidity values for all of the days on which there is at least one turbidity sensor value.  The Daily data frame is computed from the NWIS Daily discharge values.  The raw data set consists of slightly more than 300,000 turbidity observations.  After summarizing to daily mean values we have 4338 daily mean turbidity values collected over a period of 4628 days.  The turbidity records start at 2013-11-23 and ends at 2026-07-12.  The code used for data preparation produced the Daily and Sample data frames, and the INFO data frame (which stores the meta-data) and these were then combined into an EGRET eList for turbidity.  The same process was also done for pH and nitrate plus nitrite.
+
+The first thing we will do is load the turbidity eList and take a few exploratory looks at the data.
+
+```{r, loadTurbid, cache = TRUE, echo = TRUE}
+load(file = "eListTurb.RData")
+plot(eListTurb)
+```
+
+What we see is that turbidity ranges over about 3.5 orders of magnitude and daily discharge ranges over about 2 orders of magnitude.  Turbidity clearly rises with discharge, although at moderate to low discharge values the relationship is weak.  There is no obvious trend over time and there does seem to be some seasonality, with the highest values coming in the spring and lowest in the late summer and early fall.
+
+## Looking at the data around the time of the sewerline rupture
+
+On all of the time-series plots below the red vertical line is the reported start of the sewerline rupture on 2026-01-19.  Also, there is a brown line is the start of the first high flow event after the rupture.  It started on 2026-02-16 and peaked on 2026-02-22.  The first of these plots is just the discharge record for late 2025 through the summer of 2026.  Next, there is a plot of the full discharge record since the time the turbidity monitor was installed.  One thing of note that the rupture happened at the end of one of the longest and lowest low flow periods at this site, and that even though discharge recovered soon after the rupture (2026-02-16) the winter-spring high flow period was relatively low compared to most of the prior years.  Next we see the daily turbidity record for the end of 2025 and the first half of 2026.  The red and brown lines are placed on the same dates as in the previous discharge time series.  Then finally we see the whole turbidity record.  We can see here that the rupture was near the end of a rather long low-turbidity period and that subsequent highs were not extraordinarily high when compared to the whole record.
+ 
+```{r, echo = TRUE}
+plotQTimeDaily(
+  eListTurb,
+  yearStart = 2025.9,
+  yearEnd = 2026.6,
+  logScale = TRUE,
+  col = "black",
+  qUnit = 2
+)
+abline(v = 2026.05, col = "red", lwd = 2)
+abline(v = 2026.127, col = "brown", lwd = 2)
+# For context, let's look at the whole discharge record since the sensors were installed
+plotQTimeDaily(
+  eListTurb,
+  yearStart = 2013.5,
+  yearEnd = 2026.6,
+  logScale = TRUE,
+  col = "black",
+  qUnit = 2,
+  lwd = 1
+)
+abline(v = 2026.05, col = "red", lwd = 2)
+abline(v = 2026.127, col = "brown", lwd = 2)
+plotConcTime(eListTurb, yearStart = 2025.9, yearEnd = 2026.6, logScale = TRUE)
+abline(v = 2026.05, col = "red", lwd = 2)
+abline(v = 2026.127, col = "brown", lwd = 2)
+# For context, let's look at the whole turbidity record since the sensors were installed
+plotConcTime(
+  eListTurb,
+  yearStart = 2013.5,
+  yearEnd = 2026.6,
+  logScale = TRUE,
+  cex = 0.5
+)
+abline(v = 2026.05, col = "red", lwd = 2)
+abline(v = 2026.127, col = "brown", lwd = 2)
+maxVal <- max(eListTurb$Sample$ConcAve)
+cat("\n maximum turbidity value in record is", maxVal, "FNU")
+meanVal <- mean(eListTurb$Sample$ConcAve)
+cat("\n mean turbidity value in record is", meanVal, "FNU")
+```
+
+What can we say about the situation around the time of the rupture?  The discharge was very low at the start of the rupture, and went even lower in the next couple of weeks (reaching a minimum of about 23.5 m^3/s on 2026-01-27).  This was a result of an extremely cold period throughout the watershed and lack of precipitation.  The cold weather probably resulted in a temporary decrease in baseflow to the river because of frozen conditions (ice covered river and probably deeply frozen riparian zone soil).  The streamflow decline lasted about 8 days after the rupture and then started to come up to values that were close to normal conditions for this time of year.  Then about a month after the spill (on 2026-02-16) discharge rose steeply due to a winter storm with significantly warmer temperatures.  This marked the end of ice covered conditions on the river.  Discharge rose from about 63 m^3/s  to a peak of 894 m^3/s on 2026-02-22 and then began to decline.  
+On all of the figures shown the time of the rupture is shown as the red vertical line, and the start of the high flow event the next month is shown in brown.  To put the discharge data in some context over the period of the sensor record, the lowest discharge in the post rupture period was only about twice the magnitude of the lowest daily discharge in this 12-year period, and the maximum of the high flow was about the 93rd percentile of the daily discharges but only about 20% of the maximum daily flow in this period. The main point here is that the period just after the rupture was a period of very low flow, but not unprecedented and the following high flow was a significant one, but not anything out of the ordinary.    
+
+The turbidity time series figures show us a jump in turbidity values around the time of rupture.  The values jump from about 2 FNU up to about 6 FNU.  Looking at the whole data set, we see that these are not high turbidity values for this site.  The median for the 12 year record is 5.5 FNU, the third quartile is 11 FNU and the maximum day is 355 FNU.  So, the question isn't whether the turbidity value at the time of the rupture is extreme (it certainly isn't), but rather, the question is: Was the turbidity anomalous for this season and discharge condition.  If it was, it would be reasonable to assume that the short term jump in the values is indicative of the rupture.  Then, one might want to raise the question, how long did this anomalous high turbidity last?  The higher values cover about an 11-day period from 2026-01-20 through 2026-01-30, at which point the turbidity returns to its typical low values between about 1 and 2 FNU.  
+
+Of course, high turbidity was not the impact of greatest concern for the river below the rupture.  The concerns were mostly related to bacterial contamination which would cause the river to be dangerous for human contact and perhaps for aquatic organisms.  We can think of turbidity as an indicator of the raw sewage contamination.  It could be used to provide an indicator of when the rupture impact may be over.  From a public health standpoint it is not a substitute for measurements of bacteria or a specific pathogen, but it could be viewed as a useful indicator and could provide a rapid and inexpensive method for tracking the evolving hazard associated with the spill.  Physically, what may have been happening during the time of the rupture (about 7 days long) was that particulate matter from the raw sewage was in excess of the river's ability to transport it downstream from where it entered the river, causing a localized build-up of particles on the river bed.  But then, after the rupture was controlled it plausible that much of this stored material was transported downstream over the following week, even before the onset of the high flow event.  The fact that the turbidity levels after about 11 days are similar to those seen in much of December suggests that this may be true.  That would suggest that the hazardous conditions in terms of pathogens, which may have been deposited on, or associated with, the particles may have also moved through this reach between the rupture and the sensor during that 11-day period.  
+
+There is one thing that we see in this record that is a surprise.  That is a very rapid rise in turbidity from 2026-01-10 to 2026-01-11.  The turbidity jumps from about 1.8 FNU to 14.1 FNU between these two days.  There is a rise of about 40% in discharge between these two days, but it comes back down slightly on the next day.  What we are seeing here is a quick rise and then a steady decline of turbidity over the next 8 days back to a value typical for this time of year and discharge condition.  It is very suggestive that there was a leak of raw sewage around 2026-01-10 which has not been mentioned in press reports about the issue.  The pattern of the turbidity data is similar to what was observed at the known time of the rupture (an abrupt rise and gradual decline over a little more than a week).  It this point, I can't assert that there was a rupture around 2026-01-10, but the data do suggest that there was some kind of event about 9 days before the well-known rupture.  
+
+I would pose this question.  What if there had been a process whereby these turbidity sensor data were evaluated (by some automated process) that would identify anomalously high values, and that these might trigger some further investigation which might have consisted of visual examination of the river (by walking upstream from the monitoring location) coupled with field measurements that could provide indicators of contamination?  Perhaps such a system might have provided evidence that would have led to some emergency remedial action, or, provided a basis for warning public health officials and water supply operators of an emergency situation.  
+
+The important thought here is that the "signal" that we might be seeing here is not an extraordinary level of turbidity for this site (the highest day in this first period of high turbidity was only slightly higher than the 75th percentile of the distribution of turbidity at this site).  The key to such a warning system is to see if values are unusually high, given the discharge and time of year at which they were observed.  This leads us to the use of the static WRTDS model, as introduced in the first example. 
+
+
+# The static WRTDS model approach
+
+A fruitful way to approach these data is to estimate a regular WRTDS model up to the time of the rupture and then look at how the data after the rupture departs from the predicted behavior.  We can do this using the static WRTDS model approach described in the previous example.  We can start by estimating a WRTDS model with data up through 2025-12-31.  We can argue about what date is the appropriate one for ending the record we will use for estimation.  I wanted the "splitDate" for this estimation to be close to the date of the known rupture, but I pushed it a little earlier because of the idea that there may have been an earlier spill.
+
+```{r, staticTurb, cache = TRUE, echo = TRUE}
+staticModelPlot(
+  eListTurb,
+  splitDate = "2026-01-01",
+  startPlot = "2025-11-01",
+  endPlot = "2026-07-12"
+)
+abline(v = 2026.05, col = "red", lwd = 2)
+abline(v = 2026.127, col = "brown", lwd = 2)
+abline(v = 2026.297, col = "green", lwd = 2)
+abline(v = 2026.390, col = "black", lwd = 2)
+yTicks <- c(0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500)
+atyTicks <- log(yTicks)
+axis(4, at = atyTicks, labels = yTicks)
+text(x = 2026.6, y = 2.5, "Turbidity, in FNU", srt = 270, xpd = NA, cex = 1.25)
+for (i in 1:11) {
+  abline(h = atyTicks, lwd = 0.7, col = "blue")
+}
+```
+
+In this graphic, I again use the vertical red line to denote the reported date of the sewerline rupture, and the brown vertical line to make the onset of the start of the first significant hydrograph rise after the rupture.  I've added three more vertical lines.  The first is the blue vertical line, which simply denotes the start of the calendar year.  Thus the only data used in producing the conditional distributions shown on the figure are data that lie to the left of the blue line.  The next new vertical line is a green line at 2026-04-19 when the observations jump up substantially.  The increase is from about 4 FNU three days before the green line to about 9 FNU at the green line.  There is no notable change in discharge over these days of turbidity increase and very little change in discharge over the next month, just an ordinary recession to rather steady flow conditions that last until 2026-05-22.  Finally, there is a black vertical line placed at the time of this hydrograph rise which starts on 2026-05-23 with high flows for about 7 days and then returning to a gradual hydrograph recession.  During this high flow event we again see turbidity values in the range of 50 to 100 FNU similar to what we saw in the first high flow event in February.
+
+What this figure shows us is when observed turbidity is extreme for the given the discharge and time of year.  First we see two periods in January when there are several days when the observations (black dots) are far above the top of the 90% prediction interval (which means they are above the 95th percentile of the conditional distribution).  These two events are the one starting around 2026-01-11 and the one starting around 2026-01-19.  In each of these cases, after about a week to ten days the values come down to levels above the top of the 50% prediction interval but not above the top of the 90% prediction interval.  Then what we see over the time of the first high flow event (after the brown line) and on to mid-April is a tendency for the observations to lie somewhat above the conditional median and sometimes high up in the range near or slightly above the top of the 90% prediction interval.  Thus, these indicate a modest tendency to be high, perhaps indicating a continuing influence of the contamination incidents of January.  But then for the period from 2026-04-19 (green line) through 2026-05-23 we see these values that are almost entirely above the top of the 90% prediction interval.  Finally, moving into June and July we continue to see values that are a bit high for their discharges and time of year, but not dramatically so.  
+
+At this point I have no ready hypothesis for the plateau of unexpectedly high values from that covered the last part of April and most of the month of May (between the green and black lines).  To see if we can learn more about these several months since the rupture(s) we will look at two more of the sensors located at Little Falls.  
+
+## The pH record
+
+There is clearly a signal in the pH record that is highly compatible with a raw sewage driver.  There would be bacterial decomposition of the organic matter in the raw sewage, and this would lead to their release of carbon dioxide leading to the production of carbonic acid thus reducing the pH.  However, there are two episodes of high pH values in mid-April and early June, a few months past the sewage rupture.  A likely driver of high pH values would be photosynthesis (because photosynthesis removes dissolved carbon dioxide which reduces carbonic acid).
+
+The pH record was processed from the same site.  The resulting number of daily average pH values was 4296.  Here are some graphics showing the relationship of pH to discharge, time and season.  We are treating pH here as if it was a concentration, when we know that it is actually the negative base 10 log of hydrogen ion concentration, but for our purposes, we will keep things simple and think of it as if it was a concentration.
+
+```{r loadpH, cache = TRUE, echo = TRUE}
+load("eListpH.RData")
+par(las = 1, tck = 0.03, xaxs = "i", yaxs = "i")
+xlim <- c(10, 5000)
+ylim <- c(7, 10)
+xlab <- expression("Discharge, in m"^3 * "/s")
+ylab <- "pH, in standard units"
+title <- "Potomac River near Wash, DC, Little Falls Pump Sta\npH versus Discharge"
+plot(
+     eListpH$Sample$Q,
+     eListpH$Sample$ConcAve,
+     xlim = xlim,
+     ylim = ylim,
+     xlab = xlab,
+     ylab = ylab,
+     main = title,
+     log = "x",
+     pch = 19,
+     cex = 0.5
+)
+xlim <- c(2013, 2027)
+xlab <- "Time, in Years"
+title <- "Potomac River near Wash, DC, Little Falls Pump Sta\npH versus Time"
+plot(
+     eListpH$Sample$DecYear,
+     eListpH$Sample$ConcAve,
+     xlim = xlim,
+     ylim = ylim,
+     xlab = xlab,
+     ylab = ylab,
+     main = title,
+     log = "x",
+     pch = 19,
+     cex = 0.5
+)
+boxConcMonth(eListpH, logScale = FALSE)
+```
+
+The data shows that there is a moderately strong nearly-linear relationship between pH and discharge, no obvious trends over time (but a lot of serial correlation), and there is a seasonal pattern, somewhat lower in the spring and higher in the summer.  
+
+## Using the static WRTDS model on the pH data
+
+We can run exactly the same kind of model for pH that we did for turbidity.  Here it is.
+
+```{r, staticpH, cache = TRUE, echo = TRUE}
+staticModelPlot(
+  eListpH,
+  splitDate = "2026-01-01",
+  startPlot = "2025-11-01",
+  endPlot = "2026-07-12"
+)
+abline(v = 2026.05, col = "red", lwd = 2)
+abline(v = 2026.127, col = "brown", lwd = 2)
+abline(v = 2026.297, col = "green", lwd = 2)
+abline(v = 2026.390, col = "black", lwd = 2)
+yTicks <- seq(7.2, 9.4, 0.2)
+atyTicks <- log(yTicks)
+axis(4, at = atyTicks, labels = yTicks)
+text(x = 2026.6, y = 2.1, "pH", srt = 90, xpd = NA, cex = 1.25)
+for (i in 1:12) {
+  abline(h = atyTicks, lwd = 0.7, col = "blue")
+}
+```
+
+The vertical lines are located at the same time points as in the turbidity figures.  The figure is a little odd because of the pH units.  Just remember to look at the right side scale and ignore the left side scale.  The first thing we notice is that there is an abrupt drop in pH, below the predicted level on 2026-01-11 (about 7 days before the red line which is the known rupture date) and rising back to near the predicted level within a few days, then another drop from around 8.25 to 8.05 starting on 2026-01-20, just after the known rupture.  It returns to near the predicted values in the next few days and stays that way until early April about two weeks before the start of the high turbidity episode which starts at the green line on the figure.  There are two spikes in pH, one reaching 8.63 on 2026-04-13 and another reaching 9.05 on 2026-06-07.  Both of these peaked at values above the 95th percentile of the conditional distribution (the latter one was more than 0.4 pH units above the 95th percentile for a few days).  The first of these peaks was under essentially steady flow conditions, but the latter one was on the recession from a rather large high-flow event.  
+
+I did some examining of the raw pH sensor data (5-minute interval) looking for a diurnal signal which would suggest a strong influence of pH.  I'm not showing that work here (it is something of a diversion from the main topic of this article, but I'd be happy to share with anyone interested, some code that facilitates the process of looking at the diurnal signal).  The upshot is that the data from January and February do not show any meaningful diurnal cycle (not a surprise being winter and very cold).  The latter two episodes of high pH values show a strong diurnal signal, suggesting that photosynthesis may be playing a major role.
+
+## One more data set, the nitrate sensor
+
+
+```{r loadNO3, cache = TRUE, echo = TRUE}
+load("eListNO3.RData")
+multiPlotDataOverview(eListNO3)
+```
+
+The nitrate plus nitrite data show a strong association with discharge, although for higher discharge values the relationship is very weak.  The spread of concentrations at the lowest discharges is very wide and probably reflects differences related to season. The boxplots show a strong seasonal pattern with low values in the summer and early fall and the highest values in the winter.  The plot of concentration versus time does not show any overall obvious trend, although we can see that 2026 did have one of the several very low concentration periods.
+```{r, staticNO3, cache = TRUE, echo = TRUE}
+staticModelPlot(
+  eListNO3,
+  splitDate = "2026-01-01",
+  startPlot = "2025-11-01",
+  endPlot = "2026-07-12"
+)
+abline(v = 2026.05, col = "red", lwd = 2)
+abline(v = 2026.127, col = "brown", lwd = 2)
+abline(v = 2026.297, col = "green", lwd = 2)
+abline(v = 2026.390, col = "black", lwd = 2)
+yTicks <- c(0.05, 0.1, 0.2, 0.5, 1, 2, 5)
+atyTicks <- log(yTicks)
+axis(4, at = atyTicks, labels = yTicks)
+text(x = 2026.6, y = -0.5, "NO3 + NO2, in mg/L", srt = 90, xpd = NA, cex = 1.1)
+for (i in 1:12) {
+  abline(h = atyTicks, lwd = 0.7, col = "blue")
+}
+```
+
+What this figure suggests is that for the period immediately around the rupture, or perhaps two rupture events, the nitrate values were not particularly unusual for the discharge and time of year. But, about a week to ten days after the January 19 rupture the nitrate values started to become much higher than expected.  One hypothesis for this is that the highly reduced conditions at and just downstream from the spill may have dissipated a week or so after the source of the raw sewage was eliminated.  The dissipation could be a combination of advection of the particles carrying reduced forms of nitrogen and the in situ nitrification of reduced forms to nitrate. These unexpectedly high nitrate values may then have persisted into the high flow period (just after the brown line on the figure) but within about two weeks of the start of the high flow period perhaps all of the remaining excess reduced-form of N had been nitrified and from that point forward all the way into mid July the nitrate values were very close to what one might have expected to find had the rupture not happened. 
+
+# Summary of Potomac example
+
+The important point here is that with these three sets of sensor measurements (turbidity, pH, and nitrate) in conjunction with the static WRTDS model we can do at least three things.  
+
+* One is that we can identify unusual behavior of one or more of the sensor data sets, where "unusual behavior" doesn't just mean extraordinarily high or low values, but rather means that it takes on values that are unexpected in light of the particular discharge and time of year at which they were observed. 
+
+* The next is that the sensor records processed in this manner, can be used to generate hypotheses about what processes might be driving the water quality under these unusual conditions.  It is doubtful that these results would ever be enough to prove causality beyond a reasonable doubt, about what might be happening to water quality generally.  However, the hypotheses might lead to some more focused assessment and perhaps additional sampling of the river, the watershed or the riparian zone, in order to further test the hypotheses.  
+
+* Finally, observing that the unusual behavior may have ended for one or more of the sensor records, could provide guidance for sampling strategies that might be used to evaluate the ongoing risk of hazardous conditions.  For example, in this case, the conclusion one might reach if these kinds of analyses were done and displayed in near-real-time to a group of water quality experts, that the highest risk of serious threats to human health and ecosystem health may have been substantially over by some time in mid-February (around Decimal Year 2026.2) and the intensity of sampling might have safely been stepped down (but not eliminated) at that time.  Conversely, if such analysis were being done routinely and not just after a known incident (January 19, 2026) it could have triggered serious visual inspections and special sampling to determine if something unusual and dangerous might have been happening.  Potentially, this could have caused those responsible for the sewerline and public health to take preemptive action if the cause of the problem could have been identified an about January 11 and not January 19.
+
+
+## What programmatic ideas does the Potomac River analysis suggest?
+
+The most important point here is that high frequency sensors might be excellent indicators of unusual events taking place upstream of the sensor, but the evidence is not necessarily seen simply by looking at the absolute magnitude of the sensor readings.  For example, the turbidity values associated with the pipeline rupture are not extraordinarily high for this site.  But, when analyzed with a simple statistical model (in this case the static WRTDS model) they show themselves to be quite different from what we might expect based on discharge and time of year alone.  So, running these kinds of analyses frequently (even daily) could yield evidence of something unusual happening in the river or the watershed.  This may sound like a daunting task, running the analysis daily, but it could easily be automated with each successive day's value appended to the data set and simply generating an additional day at the right-hand edge of these figures: A new black dot for the sample value and the red vertical bar which is generated by taking the observed discharge an running it through an existing static-WRTDS model.  Even more powerful might be using the various parameters from the sensor in a joint analysis (here we have discharge, turbidity, pH, DO, nitrate, and specific conductance collected simultaneously).  Looking for various departures from the range of values we might expect, on a univariate basis, could be turned into looking at departures in a several parameter space.  This is clearly a task for which Artificial Intelligence (particularly Machine Learning) could be applied to help identify unusual situations and lead to rapid analysis and extra data-gathering.  
+
+Seeing various types of departures from expected behavior could trigger additional sampling by relevant public health or drinking water agencies, and also trigger longitudinal sampling (up and down the river and its major tributaries) using portable sensors that might show the location of abrupt longitudinal changes in water quality which could lead to identification of sources where spills or other incidents might have occurred.  These kinds of observations could certainly be triggers for relevant agencies to increase the frequency of sampling and to undertake contingency planning for sudden water quality threats.
+
+Noting the time-dimension of the type of events that might be observed with this kind of approach could be very useful for improved understanding of the impacts of spills.  For the Potomac Interceptor rupture an important question is: what was the fate of the excessive amount of particulate material that entered the river during the days when raw sewage was entering the river?  Does it appear that it may have been stored in the bed or banks of the river until such time as transport and/or decay processes diminished the stored material to the point where it was no longer a threat to human health or ecological conditions?  
+
+High frequency sensors can provide diagnostic tools for exploring the dynamics of water quality in a river, but the data alone don't provide the answers.  They must be coupled with statistical models of how these systems typically function.  Understanding short term or long term departures from those characterizations of system function are going to be necessary to providing insights and warnings.  If I may editorialize a bit, it seems that the development of robust protocols for the rapid interpretation of high frequency sensor data should be an integral part of a Next Generation Water Observing System.  The goal of such rapid interpretation would be to flag water quality observations that are highly unusual for the particular discharge and time of year.   
+
+# Overall observations about both examples
+
+The main purpose of this article is to provide some concepts and some specific R functions that can be used in conjunction with the existing EGRET software to help hydrologists interpret possible abrupt but lasting changes in water quality.  My hope is that hydrologists in the USGS and in other water science or water quality management organizations will find these concepts and specific code to be useful in deriving more meaningful interpretations from the data that we are already collecting.  
+
+In my view, WRTDS/EGRET provides a useful starting place for investigating these kinds of abrupt but lasting changes in water quality.  However, WRTDS and EGRET were designed to extract meaning out of what I call the "late 20th century water quality data set."  My first example is typical of the late 20h century water quality data set.  I define that as a set of daily mean discharge values coupled with manually sampled, relatively infrequent (e.g. weekly or monthly) where the sampling is done using iso-kinetic samplers and cross-sectionally integrated sampling.  This type of data set will continue to be a staple of the USGS product line, particularly for constituents for which there are no existing in-situ sensors that provide data that are highly correlated with the variables of interest.  The second example is more typical of what I call the "early 21st century water quality data set" which consists of high frequency discharge values and similarly high frequency in situ measurements of variables for which we have reliable sensors (conductivity, pH, turbidity, nitrate, to name a few).  For assessments of on-going transport or trends in concentration or transport the early 21st century data set must also include the use of unbiased sampling at frequencies similar to what we have been using in the past.  But, for uses such as the second example here, the useful information is not a set of high accuracy transport or trend information, but rather a set of alerts about unusual conditions that may be of importance to human and aquatic health. Whether our goals are for long-term assessments or for rapid warnings, we will need build up experience and software tools that are suited to the new types of data being collecting in the 21st century.  This will only happen if investments are made in data exploration and statistical tool development that are aimed at extracting meaningful information from the vast data sets being collected with these instruments.
+
+I believe that this "Abrupt but Lasting" impacts concept will be useful to water quality science in the future.  It may be appropriate for situations where the driver of change is fire, dam removal, upgrade or temporary disruption of a major wastewater treatment facility, as well as cases such as the two described here.  Having said that, I continue to believe that the more gradual types of changes, that are at the foundation of WRTDS/EGRET, will still be the right conceptual framework for most retrospective water quality studies.  This article is not a call to abandon existing approaches to water quality data interpretations, but rather to provide guidance and software that are appropriate to these sudden but lasting drivers of water quality change.

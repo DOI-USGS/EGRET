@@ -204,9 +204,9 @@ plotConcQSmooth <- function(
   #####################
 
   if (tinyPlot) {
-    xLab = qUnit@qUnitTiny
+    xLab <- qUnit@qUnitTiny
   } else {
-    xLab = ifelse(usgsStyle, qUnit@unitUSGS, qUnit@qUnitExpress)
+    xLab <- ifelse(usgsStyle, qUnit@unitUSGS, qUnit@qUnitExpress)
   }
 
   if (logScale) {

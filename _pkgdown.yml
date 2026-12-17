@@ -34,8 +34,8 @@ navbar:
       href: articles/Enhancements.html
     - text: WRTDS Kalman
       href: articles/WRTDSK.html
-    - text: Running in Parallel
-      href: articles/parallel.html
+    - text: Abrupt But Lasting
+      href: articles/AbruptButLasting.html
     - text: Random Residuals
       href: articles/rResid.html
     - text: Seasonal Analysis
@@ -54,6 +54,8 @@ navbar:
       href: articles/Compare_QW_and_UV.html
     - text: Custom Units
       href: articles/units.html
+    - text: Running in Parallel
+      href: articles/parallel.html
     - text: dataRetrieval Updates
       href: articles/data_retrieval_updates.html
   - text: Bibliograpy

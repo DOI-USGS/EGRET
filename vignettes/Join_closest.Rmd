@@ -16,7 +16,7 @@ editor_options:
 ```{r setup, include=FALSE}
 library(knitr)
 library(dplyr)
-
+# pak::pkg_install("ldecicco-USGS/dataRetrieval@STAC")
 knitr::opts_chunk$set(echo = TRUE, 
                       warning = FALSE, 
                       message = FALSE,
@@ -52,48 +52,14 @@ qw_data <- read_waterdata_samples(monitoringLocationIdentifier = site_qw,
 start_qw_date <- min(qw_data$Activity_StartDate)
 end_qw_date <- max(qw_data$Activity_StartDate)
 
-# helper function to split up continuous data into chunks:
-read_waterdata_uv <- function(site_uv, pcode, start, end, tz){
-    
-  year_range <- lubridate::year(c(start, end))
-  date_ranges <- as.Date(paste0(seq(from = year_range[1], 
-                                    to = year_range[2]),
-                                "-01-01"))[-1]
-  starts <- c(start, date_ranges)
-  ends <- c(date_ranges - 1, as.Date(as.Date(end) + 1))
-  
-  # create a data frame where each element starts at the beginning
-  # of a chunk, and ends the day before the next chunk:
-  time_df <- data.frame(
-    start = as.POSIXct(starts),
-    end = as.POSIXct(ends)
-  )
-  
-  time_df$start <- lubridate::force_tz(time_df$start, tz)
-  time_df$end <- lubridate::force_tz(time_df$end, tz)
-  
-  uv_list<- time_df |> 
-    purrr::pmap(
-      \(start, end, ...) read_waterdata_continuous(
-        monitoring_location_id = site_uv, 
-        parameter_code = pcode, 
-        time = c(start, end))
-    )
-  
-  uv_data <- purrr::list_rbind(uv_list)
-  
-  attr(uv_data$time, "tzone") <- tz
-  
-  return(uv_data)
-}
+uv_data <- read_waterdata_continuous_por(monitoring_location_id = site_uv)
 
-uv_data <- read_waterdata_uv(site_uv = site_uv,
-                             pcode =  c(pcode_uv, "00060"),
-                             start = start_qw_date,
-                             end = end_qw_date,
-                             tz = "America/Chicago")
+attr(uv_data$time, "tzone") <- "America/Chicago"
 
 uv_data_wide <- uv_data |> 
+  dplyr::filter(parameter_code %in%  c(pcode_uv, "00060"),
+                time >= start_qw_date,
+                time <= end_qw_date) |> 
   dplyr::select(monitoring_location_id, parameter_code,
                 time, value, qualifier) |> 
   tidyr::pivot_wider(names_from = parameter_code,
@@ -125,6 +91,8 @@ qw_trim <- qw_data |>
   select(qw_date = Activity_StartDateTime,
          val_qw = Result_Measure,
          det_txt = Result_ResultDetectionCondition)
+
+attr(qw_trim$qw_date, "tzone") <- "America/Chicago"
 
 ```
 
@@ -257,6 +225,7 @@ join_qw_uv <- function(qw_data, # data from readWQP
            "qw_val_uv", "qw_rmk_uv",
            "value", "qualifier", 
            "flow_uv", "flow_rmk_uv"))) |> 
+    filter(!is.na(qw_val_uv)) |> 
     rename(dateTime = qw_date) 
   
 
