@@ -26,6 +26,7 @@ variables:
   CONNECT_API_KEY: $CONNECT_API_KEY
   CONNECT_SERVER: $CONNECT_SERVER
   API_USGS_PAT: $API_USGS_PAT
+  INTERNAL_GITLAB_REPO: $INTERNAL_GITLAB_REPO
   PAGES_OUTDIR: "$CI_PROJECT_DIR/public"
   BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
 
@@ -47,7 +48,7 @@ build-image:
         - .gitlab-ci.yml
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker build --pull -f docker/Dockerfile -t "$IMAGE_SHA" .
+    - docker build --pull --build-arg INTERNAL_GITLAB_REPO=$INTERNAL_GITLAB_REPO -f docker/Dockerfile -t "$IMAGE_SHA" .
     - docker push "$IMAGE_SHA"
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
