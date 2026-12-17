@@ -1,5 +1,5 @@
-ARG INTERNAL_GITLAB_REPO
-FROM ${INTERNAL_GITLAB_REPO}/ctek/docker/r-lang/r-base:4.6
+ARG ${INTERNAL_GITLAB_REPO}
+FROM INTERNAL_GITLAB_REPO/ctek/docker/r-lang/r-base:4.6
 
 # Necessary R libraries
 RUN apt-get update -qq && apt-get -y --no-install-recommends install \
