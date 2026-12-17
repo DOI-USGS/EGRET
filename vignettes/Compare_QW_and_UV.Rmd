@@ -19,7 +19,7 @@ library(dplyr)
 library(lubridate)
 
 library(EGRET)
-pak::pkg_install("USGS-DOI/dataRetrieval@develop")
+# pak::pkg_install("USGS-DOI/dataRetrieval@develop")
 library(dataRetrieval)
 knitr::opts_chunk$set(echo = TRUE, 
                       warning = FALSE, 
