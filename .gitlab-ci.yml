@@ -23,8 +23,6 @@ variables:
   R_LIBS: "$CI_PROJECT_DIR/ci/lib"
   BUILD_LOGS_DIR: "$CI_PROJECT_DIR/ci/logs"
   NOT_CRAN: "true"
-  API_USGS_PAT: $API_USGS_PAT
-  INTERNAL_GITLAB_REPO: $INTERNAL_GITLAB_REPO
   PAGES_OUTDIR: "$CI_PROJECT_DIR/public"
 
 build-image:
@@ -49,7 +47,7 @@ build-image:
     - docker pull ${CI_REGISTRY_IMAGE}:latest || true
     - |
       docker build \
-        --build-arg INTERNAL_GITLAB_REPO=$INTERNAL_GITLAB_REPO \
+        --build-arg INTERNAL_GITLAB_REPO="$INTERNAL_GITLAB_REPO" \
         -f docker/Dockerfile \
         -t "$IMAGE_SHA" . 
     - docker push "$IMAGE_SHA"
