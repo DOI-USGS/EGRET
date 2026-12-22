@@ -27,6 +27,7 @@ RUN apt-get update -qq && apt-get -y --no-install-recommends install \
   r-cran-zoo \
   r-cran-data.table \
   r-cran-rsconnect \
+  r-cran-arrow \
   && apt-get install -y pandoc \
   && rm -rf /var/lib/apt/lists/*
 

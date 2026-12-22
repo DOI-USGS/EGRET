@@ -21,7 +21,6 @@ library(data.table)
 library(tidyr)
 library(purrr)
 library(EGRET)
-library(arrow)
 library(dataRetrieval) # needs 2.7.28 or greater
 
 knitr::opts_chunk$set(echo = TRUE, 
