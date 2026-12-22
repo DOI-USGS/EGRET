@@ -389,7 +389,7 @@ join_qw_uv <- function(
         ),
       by = c("Date", "ConcHigh")
     ) |> 
-  dplyr::arrange(time) 
+  dplyr::arrange(Date) 
   
   if(convert_to_cms && !is.na(uv_flow_val)){
     Sample$flow_uv <- as.numeric(Sample$flow_uv) / 35.31467
