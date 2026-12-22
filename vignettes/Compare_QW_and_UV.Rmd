@@ -65,7 +65,7 @@ The id for this site (for discharge and water quality samples and sensor data) i
 In this first step we are aiming to create the following data frames.  
 * ts_info, the metadata for the sensor values
 * qw_data, the sample data set
-* uv_value_wide, the sensor data set
+* uv_data, the sensor data set
 
 Note that we only want uv data for which we have the sensor data and the instantaneous discharge data. 
 
@@ -153,8 +153,8 @@ start_qw <- as.character(as.Date(start_qw_date))
 cat("\nStarting date of the QW data ",start_qw)
 end_qw <- as.character(as.Date(end_qw_date))
 cat("\nEnding date of the QW data ", end_qw)
-
-
+n_multi <- sum(duplicated(qw_trim$qw_date))
+cat("\nNumber of days with multiple samples", n_multi)
 knitr::kable(head(qw_trim))
 ```
 
