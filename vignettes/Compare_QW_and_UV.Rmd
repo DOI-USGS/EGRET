@@ -1,12 +1,13 @@
 ---
-title: "Compare discrete and sensor values"
-author: "Robert M. Hirsch"
+title: "Joining by the closest date"
+author: "Robert Hirsch and Laura DeCicco"
+date: 2026-12-21
 output: 
   rmarkdown::html_vignette:
     fig_height: 5
     fig_width: 7
 vignette: >
-  %\VignetteIndexEntry{Compare discrete and sensor values}
+  %\VignetteIndexEntry{Joining by the closest date}
   \usepackage[utf8]{inputenc}
   %\VignetteEngine{knitr::rmarkdown}
 editor_options: 
@@ -16,506 +17,662 @@ editor_options:
 ```{r setup, include=FALSE}
 library(knitr)
 library(dplyr)
-library(lubridate)
-
+library(data.table)
+library(tidyr)
+library(purrr)
 library(EGRET)
-# pak::pkg_install("USGS-DOI/dataRetrieval@develop")
-library(dataRetrieval)
+library(arrow)
+library(dataRetrieval) # needs 2.7.28 or greater
+
 knitr::opts_chunk$set(echo = TRUE, 
                       warning = FALSE, 
                       message = FALSE,
-                      fig.height=5,
+                      fig.height=7,
                       fig.width=7)
 
 
 ```
 
-# Comparing discrete sample values with their closest sensor value
+# Introduction
 
-One of the important steps in using high frequency sensor data is to check out how it compares to concentrations of the target analyte based on samples collected at the same location.  The example case we will consider here is a site that has a large amount of discrete nitrate plus nitrite values (parameter code 00631) and a continuous nitrate sensor (parameter code 99133).  In this discussion we will refer to the sample values as "qw" data and the sensor values as "uv" data.  Throughout this discussion we will consider the qw values to be the "gold standard", which is to say that they represent the measurements of concentration that we would like to have.  USGS qw values are generally collected by devices that are iso-kinetic and the protocols used are designed to create a sample which is integrated horizontally and vertically over the full cross section, such that the average concentration in the sample collected, when multiplied by discharge, is an unbiased estimate of the flux of the analyte through the river.  
+If we want to use high frequency sensor data as a **surrogate** for some **target** water quality variable, we need to have a calibration relationship that we can use to translate sensor values to best estimates of the target.  In the example shown below the targe is Sodium (Na) concentration in milligrams per liter.  The surrogate is specific conductivity from a probe.    In this example we will use the sensor data (parameter code 00095) to estimate the true concentration for the entire channel cross section (parameter code 00930).  We will refer to the sample values as "qw" data and the sensor values as "uv" data.  
 
-Some of the things we might want to learn are these:
+Throughout this discussion we will consider the qw values to be the "gold standard", meaning that they are the kind of the measurements of concentration that we would like to have.  USGS qw values are generally collected by devices that are iso-kinetic and the protocols used are designed to create a sample which is integrated horizontally and vertically over the full cross section.  The consequence of this sampling approach is that the concentration in the sample collected, when multiplied by discharge, is **an unbiased estimate of the flux of the analyte downstream past our sampling location**.  Note that here we will consider an example where sensor values are a very good (but not perfect) surrogate for sensor values.  There are many other examples where the relationship is much weaker, but the use of a surrogate can still be very worthwhile.  Examples of these might be turbidity as a surrogate for suspended sediment concentration or a surrogate for total phosphorus.  The case we have here is one where the relationship is strong but still rather noisy.  There are other cases where the relationship is excellent, such as nitrate from a sensor and nitrate from a sample.  The principles and steps shown here should be applicable to the whole range from weak to strong relationships.  
 
-- Are the uv data biased in relation to the qw data
+Some of the things we might want to learn about the calibration are these:
 
-- What can we say about the distribution of errors (qw values minus uv values)
+- What is a good mathematical form for the relationship between the qw data and the uv data (the calibration model)?
 
-- Determine if there may be a drift in the bias.  The drift could be:
+- For the relationship we choose for our calibration model, what can we say about the distribution of errors (qw values minus uv values)?
 
-  + A changing bias over time
+- Determine how the relationship might be vary as a function of some other variables.
+
+  + Does it change over time? (We might call this "drift" in the relationship)
   
-  + A changing bias as a function of river discharge
+  + Does it change as a function of river discharge
   
-  + A bias that changes by season
+  + Does it change with season
   
-  + A bias that is related to the uv value 
+  + Does it change with other sensor values that we may have available to us at this site (e.g. temperature, specific conductivity, turbidity...)
   
-Our goal here would be to create a statistical calibration model that allows the user to adjust the uv data so that it is approximately an unbiased estimate of the qw value at the time of the uv observation.  This vignette covers some first steps in this process.  More elaborate methods will certainly be needed, particularly those that might involve multiple uv variables measured at the same time, leading to a more complex calibration model.  An example of that might be attempting to estimate total phosphorus concentration using a combination of sensor values (perhaps turbidity, pH, discharge,...).  But we will leave that for another day.  
+Our goal here is to create a statistical calibration model that allows the user to adjust the uv data so that it is approximately an unbiased estimate of the qw value at the time of the uv observation.  This vignette covers some first steps in this process.  More elaborate methods will certainly be needed, particularly those that might involve multiple uv variables measured at the same time, leading to a more complex calibration model.  The main point of this example is to understand how to obtain a **calibration data set** which provides us with the empirical basis for creating a calibration model.
 
-The example problem we will work on here is for the Iowa River at Wappello, Iowa.  The USGS site id is 05465500.
+The example problem we will work on here is for the Delaware River at Trenton, New Jersey.  The USGS site id is 01463500.  The watershed is 6780 miles^2^ and the sensor record extends from 2007 to the present (with some seasonal gaps).
 
 # dataRetrieval
 
-We want to work with the time period that starts with the first uv observations of nitrate and continues right up to the last uv observation in the record.  When we retrieve the uv nitrate data we will also retrieve the associated discharge value.  I already know (from looking at NWISweb) that the uv data started in 2009 and runs at least to the end of water year 2023. 
+The id for this site (for discharge and water quality samples and sensor data) is 01463500.  The script shown below is specific to this site and pair of parameters and the time zone.  To run the same type of analysis for other parameters or sites, these first 5 values would need to be changed by the user.
 
-## First get the uv data
+In this first step we are aiming to create the following data frames.  
+* ts_info, the metadata for the sensor values
+* qw_data, the sample data set
+* uv_value_wide, the sensor data set
 
-```{r get_uvData, cache=TRUE, message=FALSE}
-library(dataRetrieval)
+Note that we only want uv data for which we have the sensor data and the instantaneous discharge data. 
 
-site_uv <- "USGS-05465500"
-site_qw <-"USGS-05465500"
-pcode_uv <- "99133"
-pcode_qw <- "00631"
+Note: The function `read_waterdata_continuous_bulk` is very new to `dataRetrieval`. You will need version 2.7.28 or later. There is a known issue with older (Intel) Macs that might have trouble using an underlying dependency (duckdb). If that is the case, we provide alternative code to get uv_data at the end of this article.
 
-staInfo <- read_waterdata_monitoring_location(
-  monitoring_location_id = site_uv)
 
-startDate <- as.POSIXct("2009-01-01", tz = "America/Chicago")
-endDate <- as.POSIXct("2023-09-30", tz = "America/Chicago")
+```{r getData, cache=TRUE}
+site_uv <- "USGS-01463500"
+site_qw <- "USGS-01463500"
+pcode_uv <- "00095"
+pcode_qw <- "00930"
+time_zone <- "America/New_York"
 
-# This function currently only exists on the GitHub 
-# version of dataRetrieval:
-uv_data <- read_waterdata_continuous_bulk(monitoring_location_id = site_uv)
-attr(uv_data$time, "tzone") <- "America/Chicago"
+ts_info <- read_waterdata_ts_meta(monitoring_location_id = site_uv,
+                                  parameter_code = pcode_uv,
+                                  computation_period_identifier = "Points")
 
-uv_data_wide <- uv_data |> 
-  dplyr::filter(parameter_code %in%  c(pcode_uv, "00060"),
-                time >= startDate,
-                time <= endDate) |> 
-  dplyr::select(monitoring_location_id, parameter_code,
-                time, value, qualifier) |> 
-  tidyr::pivot_wider(names_from = parameter_code,
-                     values_from = c(value, qualifier)) |> 
-# I don't want the row if it lacks the uv nitrate
-# I also don't want the row if it lacks discharge
-  dplyr::filter(!is.na(value_00060),
-                !is.na(value_99133)) |> 
+qw_data <- read_waterdata_samples(monitoringLocationIdentifier = site_qw,
+                                  activityStartDateLower = as.Date(min(ts_info$begin)),
+                                  usgsPCode = pcode_qw, 
+                                  dataProfile = "fullphyschem",
+                                  tz = time_zone)
+
+start_qw_date <- min(qw_data$Activity_StartDate)
+end_qw_date <- max(qw_data$Activity_StartDate)
+
+uv_data <- dataRetrieval::read_waterdata_continuous_bulk(
+  monitoring_location_id = site_uv,
+  parameter_code = c(pcode_uv, "00060"),
+  time = c(start_qw_date, end_qw_date)
+)
+
+attr(uv_data$time, "tzone") <- time_zone
+
+uv_data_wide <- uv_data |>
+  dplyr::select(
+    monitoring_location_id,
+    parameter_code,
+    time,
+    value,
+    qualifier
+  ) |>
+  tidyr::pivot_wider(
+    names_from = parameter_code,
+    values_from = c(value, qualifier)
+  ) |>
+  dplyr::filter(
+    !is.na(!!paste0("value_", pcode_uv)),
+    !is.na(value_00060)
+  ) |> 
   dplyr::mutate(DecYear = EGRET::decimalDate(time))
-
-# now let's set the starting and ending on the actual period of record of the uv nitrate
-start_sensor_date <- as.Date(min(uv_data_wide$time))
-end_sensor_date <- as.Date(max(uv_data_wide$time))
-
-rm(uv_data)
-
-numUv <- nrow(uv_data_wide)
-cat("\n Number of values in the uv record is", numUv)
-summary(uv_data_wide)
 ```
 
-## Next we will get the qw data
 
-```{r getqwData, cache = TRUE}
-qw_data <- read_waterdata_samples(monitoringLocationIdentifier = site_qw, 
-                                  usgsPCode = pcode_qw,
-                                  activityStartDateLower = start_sensor_date,
-                                  activityStartDateUpper = end_sensor_date)
+First let's trim down the data sets so that they are easy to print in this document.  We will just print the first few lines of the qw_data dataframe and also see the number of samples included and their first and last dates.
 
-qw_data <- qw_data[-which(is.na(qw_data$Result_Measure)),]
-attr(qw_data$Activity_StartDateTime, "tzone") <- "America/Chicago"
-# and we will add a decimal year variable here too
-qw_data$DecYear <- EGRET::decimalDate(qw_data$Activity_StartDate)
-# and let's see what the qw_data data frame looks like
-numQw <- length(qw_data$DecYear)
-cat("\n Number of values in the qw record is", numQw)
+```{r showuvTrim, echo=TRUE}
+nUV <- length(uv_data_wide$DecYear)
+cat("\nNumber of observations in the uv data", nUV)
+start_uv <- as.character(as.Date(min(uv_data_wide$time)))
+cat("\nStarting date of the uv data ",start_uv)
+end_uv <- as.character(as.Date(max(uv_data_wide$time)))
+cat("\nEnding date of the uv data ", end_uv)
+
+knitr::kable(head(uv_data_wide))
 ```
 
-There are a large number of columns in qw_data, most are repetitive meta data.  In the interest of brevity here we will just look at the first 10 values of the nitrate, the sampling date and time information, and DecYear.  If one wanted to see more about the data frame one could do head(qw_data) and/or summary(qw_data).
+Next we'll clean up the discrete water quality "qw" data to make it easy to follow in this tutorial. We will call this cleaned up version of the qw data, qw_trim. 
 
-The observations are not listed in chronological order.  It would be a good idea to fix that problem here, because it could be problematic for later steps in the workflow. 
+```{r trimQWdata}
+qw_trim <- qw_data |> 
+  filter(Activity_TypeCode == "Sample-Routine",
+         !is.na(Activity_StartDateTime)) |> 
+  arrange(Activity_StartDateTime) |> 
+  select(qw_date = Activity_StartDateTime,
+         val_qw = Result_Measure,
+         det_txt = Result_ResultDetectionCondition)
+
+```
+
+```{r showqwtrim, echo=TRUE}
+nQW <- length(qw_trim$qw_date)
+cat("\nNumber of observations in the QW data", nQW)
+start_qw <- as.character(as.Date(start_qw_date))
+cat("\nStarting date of the QW data ",start_qw)
+end_qw <- as.character(as.Date(end_qw_date))
+cat("\nEnding date of the QW data ", end_qw)
+
+
+knitr::kable(head(qw_trim))
+```
+
+# Next step, matching the qw values to the uv value closest in time
+
+What we want to do is this.  For every value in the qw data set, we want to find the sensor value that is closest in time.  We don't care which one comes first, we just want to find the closest.  However, we want to make sure that we don't use a uv value that is more than 24 hours from the qw value.  We will just drop the qw value from this calibration exercise if there isn't a uv value close enough.  The code for doing that allows the user to specify how far a time separation is too far.  
+
+Now we'll use the `data.table` package to do a join to the nearest date. The code to do that is here:
+  
+```{r}
+library(data.table)
+# coerce to data.table and append join columns to preserve the original columns 
+setDT(qw_trim)[, join_date := qw_date]
+
+setDT(uv_data_wide)[, join_date := time]
+# rolling join
+closest_dt <- uv_data_wide[qw_trim, on = .(join_date), roll = "nearest"]
+```
+
+`closest_dt` is a `data.table` object. It similar to a data.frame, but not identical. We can convert it to a data.frame and then use `dplyr` commands. Note: the whole analysis can be done via `data.table`, but most examples in `EGRET` have used `dplyr`, which is why we bring it back to data.frame. `dplyr` also has a `join_by(closest())` option, but it is more complicated because you can only specify the closeness in either the forward or backwards direction (and we want either direction).
+
+We first calculate "delta_time" - the difference in time between the uv and qw data. Then, if that difference is greater than 24 hours, we'll substitute `NA`.
 
 ```{r}
-qw_short <- data.frame(qw_data$Activity_StartDateTime,
-                       qw_data$DecYear, 
-                       qw_data$Result_Measure)
-qw_short[1:5,]
-summary(qw_short)
-# put the qw_data data frame in chronological order
-qw_data <- qw_data[order(qw_data$DecYear),]
-# let's look at it again after sorting
-qw_short <- data.frame(qw_data$Activity_StartDateTime,
-                       qw_data$DecYear, 
-                       qw_data$Result_Measure)
-qw_short[1:5,]
-rm(qw_short) # we aren't going to use it again
-```
+hour_threshold <- 24
 
-There is one additional issue with the qw_data.  At the start there are pairs of samples that are taken a few minutes apart (replicates).  A more advanced workflow would look for these and perhaps collapse them down to individual values.  But for our puposes we have just left them in the data set.
-
-## The zero concentration values in the uv data set
-
-The uv record does have some zero values and we need to be aware of that fact.  Generally we don't believe that concentrations ever go to zero, for a natural substance such as nitrate.  We will want to try to find out how many zero values there are and we will want to learn a little more about them.  Note that there are a total of `r numUv` values and they span a total of a little more than 14 years. We might want to know how many zero values there are in the record.  So we will create a subset of the data set that have values of zero and then take note of what fraction of the data are recorded as exactly zero.  This vignette will not delve into problems of zeros or non-detects, but we need to recognize that new protocols are needed for dealing with this issue in the process of calibration of the sensors.  This code will need to be improved to handle "less than" values and also handle zero values in the uv data.  Note that we have not removed the zero values.  If we decided in some later step to take logs of the concentration values we would have a problem and would have to deal with these zeros in an appropriate way.
-
-```{r}
-# now let's make a subset of the data frame for only those with a value of 0.0
-uv_data_zeros <- subset(uv_data_wide, value_99133 == 0.0)
-numZeros <- nrow(uv_data_zeros)
-cat("\n number of values that are exactly zero is", numZeros)
-fractZero <- format(100 * numZeros / numUv, digits = 2)
-cat("percentage of unit values that are exactly zero is", fractZero, "%")
-rm(uv_data_zeros) # in future applications we might want to hold on to this subset
-```
-
-## looking at the uv concentration time series
-
-```{r}
-par(tck = 0.03, las = 1, xaxs = "i", yaxs = "i", mar = c(5, 4, 5, 4))
-
-title <- paste0(staInfo$monitoring_location_name, "   uv Parameter ", pcode_uv)
-plot(uv_data_wide$DecYear, uv_data_wide$value_99133,
-     xlim = c(2009, 2024), 
-     ylim = c(0, 35), pch = "19", col = "red"
-     , cex = 0.15, xlab = "", ylab = "Concentration, in mg/L", 
-     main = title, cex.lab = 1.1, cex.axis = 1.1,
-     cex.main = 1.2)
-axis(3, labels = FALSE)
-axis(4, labels = FALSE)
-```
-
-## Now combined graphics of the two time series
-
-```{r}
-par(tck = 0.03, 
-    las = 1, 
-    xaxs = "i", 
-    yaxs = "i", 
-    mar = c(5, 4, 5, 4))
-
-title <- paste0(staInfo$monitoring_location_name,
-                "   uv Parameter ", pcode_uv,
-                "\nuv in red, sample values in green")
-
-plot(uv_data_wide$DecYear, uv_data_wide$value_99133,
-     xlim = c(2009, 2024), 
-     ylim = c(0, 35), 
-     pch = "19", col = "red", cex = 0.15, 
-     xlab = "", ylab = "Concentration, in mg/L", 
-     main = title, cex.lab = 1.1, cex.axis = 1.1, cex.main = 1.2)
-
-points(qw_data$DecYear, 
-       qw_data$Result_Measure, 
-       pch = 19, col = "green", cex = 0.5)
-
-axis(3, labels = FALSE)
-axis(4, labels = FALSE)
-
-# Let's zero in on a smaller part of the record to get a better look
-plot(uv_data_wide$DecYear, uv_data_wide$value_99133, 
-     xlim = c(2018, 2019), 
-     ylim = c(0, 12), 
-     pch = "19", col = "red", cex = 0.15,
-     xlab = "", ylab = "Concentration, in mg/L", 
-     main = title, cex.lab = 1.1, cex.axis = 1.1, cex.main = 1.2)
-
-points(qw_data$DecYear, qw_data$Result_Measure,
-       pch = 19, col = "green", cex = 0.8)
-
-axis(3, labels = FALSE)
-axis(4, labels = FALSE)
-```
-
-One of the things we see here is that there is a pretty good, but not perfect, match-up between the qw values and uv values.  We also see that there are time gaps in the uv data set.  What we want to do next is to focus on comparing the uv data with the qw data collected at about the same time.  We will limit the matches of uv and qw data to only those that less than 12 hours apart. In most cases they will match up very closely in time (typically less than 15 minutes apart).  What we would like to see is that these pairs of values are very similar and that on average the differences are very close to zero (i.e. the uv value is unbiased in relation to the qw value).
-
-# Doing the process of matching uv values with qw values
-
-We would like to understand the differences between qw and uv values that are taken at about the same time.  Here is where we use the new code written by Laura DeCicco, called join_qw_uv().  You can obtain this code from within the files Join_closest.Rmd or Join_closest.html. Laura's vignette discusses aspects of the computation of this joining process.  It also includes some other functions that are called by join_qw_uv() (see below). 
-
-The idea is this. For every sample value in the qw data we want to find the value in uv data which was collected as close in time to the sample as we can get.  We don't care if that uv value was before or after the qw value, we just want it to be as close as possible.  We also don't want to pair up a qw value with the nearest uv value if they are widely separated in time.  In this case I will set my limit at 12 hours time difference, but this limit is something the user can select.  The code uses the  left_join() and right_join() functions in dplyr and combining these makes the code pretty complicated.  
-
-We will need to add the necessary code, written by Laura.  It can be copied out of [Join Closest](https://doi-usgs.github.io/EGRET/articles/Join_closest.html#putting-it-together).
-
-```{r echo=FALSE}
-source(file = here::here("vignettes/helper_functions.R"))
+qw_closest <- data.frame(closest_dt) |> 
+  mutate(delta_time = difftime(qw_date, time, units = "hours"),
+         val_uv = if_else(abs(as.numeric(delta_time)) >= hour_threshold,
+                          NA, !!paste0("value_", pcode_uv))) |> 
+  select(-join_date)
 
 ```
 
-```{r, join, cache = TRUE}
+A note about these pairs.  There are some cases where there are qw values that are recorded as being only a few minutes apart in time.  These are some type of field replicates.  Some analysts might want to eliminate all but one of the qw observations that are just a few minutes apart in time.  We haven't shown the code to do that, but it might be a useful addition to the process.  Also, note that the two times that are shown don't look very close together.  The first of them, from the uv file is UTZ time and the one associated with the qw file is local time.  The code understands that when it is looking for the closest match, but it seems a little odd.  
 
-Sample <- join_qw_uv(qw_data = qw_data, 
-                     uv_flow_qw = uv_data_wide,
-                     hour_threshold = 12,
-                     join_by_qw = "Activity_StartDateTime", 
-                     join_by_uv = "time",
-                     qw_val_uv = "value_99133",
-                     qw_rmk_uv = "qualifier_99133",
-                     flow_val = "value_00060",
-                     flow_rmk = "qualifier_00060")
-# The Sample data frame will contain some rows that have no uv values (no match possible)
-# we want to remove them
-Sample <- Sample[!is.na(Sample$qw_val_uv),]
+
+
+```{r showqwClosest, echo=TRUE}
+knitr::kable(head(qw_closest))
+nPairs <- length(qw_closest$value_00060)
+cat("\n\n number of pairs of qw and uv values in the data set ", nPairs)
 ```
 
-This data frame, called Sample, contains all the columns that are in qw_data, but some other columns have been added and they are the first several columns.  These additional columns make this data frame have the same time-related columns that are in the standard Sample data frame used in the EGRET package.  The next few steps will strip away many of the columns in the Sample data frame and also add columns for the discharge values that are in the uv data that we have now merged into this data frame.
 
-```{r}
-# now I'm going to do some re-naming of a few things
-# and get rid of many columns in Sample for convenience
-Sam <- Sample
-Sam$Q <- Sam$flow_uv / 35.314667 # converting to cubic meters per second
-Sam$LogQ <- log(Sam$Q)
-Sam$uv <- Sam$qw_val_uv
-summary(Sam)
-head(Sam)
-nSam <- length(Sam$Date)
-cat("\n number of samples in Sam", nSam)
-# the data frame seems to not always be in time order
-# so here we fix that
-Sam <- Sam[order(Sam$DecYear),]
-head(Sam)
+# Let's bring it together to form a Sample data frame
+
+A more realistic scenario might be that we want to create an `EGRET` Sample data frame, and get the real-time water quality and flow values joined by the closest date/time.
+
+Here we create a function that does the pivot and the join, and then continues the steps necessary to obtain a `Sample` data.frame.
+
+The inputs are:
+  
+  |Argument  | Description                             |  
+  |----------|----------------------------------------:|
+  |qw_data | Data frame with discrete water quality data | 
+  |uv_data | Data frame with real-time (high frequency) water quality and/or flow data   |
+  |hour_threshold |Number of hours that the dates need to be within to match up |
+  |qw_uv_pcode | Parameter code in uv_data for water quality data  |
+  |flow_uv_pcode | Parameter code in uv_data for flow  |
+  |qw_time | Name of the date/time column in the qw_data data frame to join by  |
+  |uv_time | Name of the date/time column in the uv_flow_qw data frame to join by |
+  |qw_val | Name of the water quality value column in the qw_data data frame  |
+  |qw_rmk | Name of the water quality remark column in the qw_data data frame |
+  |qw_det_val | Name of the water quality column in qw_data that represents detection limit |
+  
+  Default values are provided that match the output of `read_waterdata_samples`.
+
+```{r defFunc}
+join_qw_uv <- function(
+  qw_data, # data from read_waterdata_samples
+  uv_data, # data from read_waterdata_continuous_bulk
+  hour_threshold = 24, # hours threshold for joining
+  qw_uv_pcode = "00095", # water quality parameter code in "uv_data"
+  flow_uv_pcode = "00060", # flow parameter code in "uv_data"
+  qw_time = "Activity_StartDateTime",
+  uv_time = "time",
+  qw_val = "Result_Measure",
+  qw_rmk = "Result_ResultDetectionCondition",
+  qw_det_val = "DetectionLimit_MeasureA",
+  convert_to_cms = TRUE,
+  filter_out_NA = TRUE
+) {
+
+  pcodes_to_use <- c(qw_uv_pcode, flow_uv_pcode) 
+  pcodes_to_use <- pcodes_to_use[!is.na(pcodes_to_use)]
+  
+  uv_data_wide <- uv_data |>
+    dplyr::select(
+      monitoring_location_id,
+      parameter_code,
+      time,
+      value,
+      qualifier
+    ) |>
+    dplyr::filter(parameter_code %in% !!pcodes_to_use) |> 
+    tidyr::pivot_wider(
+      names_from = parameter_code,
+      values_from = c(value, qualifier)
+    ) 
+    
+  if(!is.na(qw_uv_pcode)){
+    uv_qw_val <- paste0("value_", qw_uv_pcode)
+    uv_qw_rmk <- paste0("qualifier_", qw_uv_pcode)
+    
+    uv_data_wide <- uv_data_wide |> 
+      filter(!is.na(.data[[uv_qw_val]]))
+  } else {
+    uv_qw_val <- NA_character_
+    uv_qw_rmk <- NA_character_
+  }
+
+  if(!is.na(flow_uv_pcode)){
+    uv_flow_val <- paste0("value_", flow_uv_pcode)
+    uv_flow_rmk <- paste0("qualifier_", flow_uv_pcode)
+    
+    uv_data_wide <- uv_data_wide |> 
+      filter(!is.na(.data[[uv_flow_val]]))
+  } else {
+    uv_flow_val <- NA_character_
+    uv_flow_rmk <- NA_character_
+  }
+  
+  uv_data_wide <- uv_data_wide |> 
+    dplyr::mutate(DecYear = EGRET::decimalDate(.data[[uv_time]]))
+  
+  library(data.table)
+  req_cols <- c(qw_time, qw_val, qw_rmk, qw_det_val)
+  if (!all(req_cols %in% names(qw_data))) {
+    stop(paste(
+      'qw_data missing columns:',
+      req_cols[!req_cols %in% names(qw_data)]
+    ))
+  }
+
+  req_cols_uv <- c(uv_time)
+  if (!all(req_cols_uv %in% names(uv_data_wide))) {
+    stop(paste(
+      'uv_data missing columns:',
+      req_cols_uv[!req_cols_uv %in% names(uv_data_wide)]
+    ))
+  }
+
+  data.table::setDT(qw_data)[, eval(parse(
+    text = paste("join_date :=", qw_time)
+  ))]
+
+  data.table::setDT(uv_data_wide)[, eval(parse(
+    text = paste("join_date :=", uv_time)
+  ))]
+
+  # rolling join
+  x <- uv_data_wide[qw_data, on = .(join_date), roll = "nearest"]
+
+  setnames(
+    x,
+    c(qw_val, uv_time, qw_time, qw_rmk, qw_det_val),
+    c("val_qw", "uv_date", "qw_date", "qw_rmk", "qw_det_val")
+  )
+
+  x <- x[order(qw_date)]
+
+  x_tib <- dplyr::as_tibble(x)
+
+  if (!is.na(uv_flow_val) && uv_flow_val != "") {
+    x_tib$flow_uv <- as.numeric(x_tib[[uv_flow_val]])
+    x_tib$flow_rmk_uv <- as.character(x_tib[[uv_flow_rmk]])
+    x_tib$flow_rmk_uv[x_tib$flow_rmk_uv == "NULL"] <- NA_character_
+  }
+  
+  if (!is.na(uv_qw_val) && uv_qw_val != "") {
+    x_tib$qw_val_uv <- as.numeric(x_tib[[uv_qw_val]])
+    x_tib$qw_rmk_uv <- as.character(x_tib[[uv_qw_rmk]])
+    x_tib$qw_rmk_uv[x_tib$qw_rmk_uv == "NULL"] <- NA_character_
+  }
+  
+  toMatch <- c(
+    "NON-DETECT",
+    "NON DETECT",
+    "NOT DETECTED",
+    "DETECTED NOT QUANTIFIED",
+    "BELOW QUANTIFICATION LIMIT"
+  )
+
+  x_tib <- x_tib |>
+    dplyr::mutate(
+      delta_time = difftime(qw_date, uv_date, units = "hours"),
+      qualifier = dplyr::if_else(
+        grepl(paste(toMatch, collapse = "|"), toupper(qw_rmk)),
+        "<",
+        ""
+      ),
+      val_qw = dplyr::if_else(qualifier == "<", qw_det_val, val_qw),
+      date = as.Date(qw_date)
+    ) |>
+    dplyr::select(any_of(c(
+      "uv_date",
+      "qw_date",
+      "delta_time",
+      "date",
+      "qw_val_uv",
+      "qw_rmk_uv",
+      "val_qw",
+      "qualifier",
+      "flow_uv",
+      "flow_rmk_uv"
+    ))) |>
+    dplyr::rename(dateTime = qw_date)
+
+  compressedData <- EGRET::compressData(
+    x_tib[, c("date", "qualifier", "val_qw")],
+    verbose = FALSE
+  )
+  
+  Sample <- EGRET::populateSampleColumns(compressedData)
+  
+  Sample <- Sample |>
+    dplyr::left_join(
+      x_tib |>
+        dplyr::select(-qualifier) |>
+        dplyr::rename(
+          qw_dateTime = dateTime,
+          uv_dateTime = uv_date,
+          Date = date,
+          ConcHigh = val_qw
+        ),
+      by = c("Date", "ConcHigh")
+    )
+  
+  if(convert_to_cms && !is.na(uv_flow_val)){
+    Sample$flow_uv <- as.numeric(Sample$flow_uv) / 35.31467
+  }
+  
+  if(!is.na(hour_threshold)){
+    if(!is.na(uv_qw_val) && uv_qw_val != ""){
+      Sample <- Sample |>
+        mutate(
+          qw_val_uv = dplyr::if_else(
+          abs(as.numeric(delta_time)) >= !!hour_threshold,
+          NA,
+          qw_val_uv
+        )) 
+    }
+  }
+  
+  if(filter_out_NA){
+    if(!is.na(uv_qw_val) && uv_qw_val != ""){
+      Sample <- Sample |> 
+        dplyr::filter(!is.na(qw_val_uv)) 
+    }
+    
+    if(!is.na(uv_flow_val) && uv_flow_val != ""){
+      Sample <- Sample |> 
+        dplyr::filter(!is.na(flow_uv))       
+    }
+  }
+  
+  return(Sample)
+}
+
 ```
 
-# Looking at the relationships between uv data and qw data collected close to the same time
+Running the function:
+  
+```{r runFunction, message=FALSE}
 
-Here is where we get to look at how the two types of measurements compare to each other.  This will start with a bunch of plotting.
 
-```{r}
-par(tck = 0.03, 
-    las = 1, 
-    xaxs = "i", 
-    yaxs = "i", 
-    cex.axis = 1.2, 
-    cex.lab = 1.2)
-
-yMax <- max(Sam$ConcAve, Sam$uv)
-ylim <- c(0, yMax * 1.1)
-xlim <- ylim
-title <- paste0(staInfo$monitoring_location_name, 
-                "   uv Parameter ", pcode_uv,
-                "\nComparison of Sample values to Sensor values")
-
-plot(Sam$uv, Sam$ConcAve, 
-     pch = 19, cex = 0.8, 
-     xlim = xlim, ylim = ylim, main = title,
-     xlab = "Sensor Concentration, in mg/L",
-     ylab = "Sample Concentration, in mg/L")
-axis(3, labels = FALSE)
-axis(4, labels = FALSE)
-abline(a = 0, b = 1, col = "red")
+Sample <- join_qw_uv(qw_data = qw_data,
+                     uv_data =  uv_data, 
+                     qw_uv_pcode = "00095",
+                     flow_uv_pcode = "00060",
+                     hour_threshold = 24)
+# Consider saving the Sample object:
+# saveRDS(Sample, file = "Sample.rds")
 ```
 
-The plot shows that the relationship of the two variables is quite good, althought there does seem to be some bias. For example, for uv values greater than about 6 mg/L, the qw values tend to be a bit lower than the uv values.  
 
-Let's do some exploratory data analysis to look at the consequences of just assuming that the uv values are a good approximation of the qw values.  
-
-```{r}
-resid <- Sam$ConcAve - Sam$uv
-ymin <- min(resid)
-ymax <- max(resid)
-ylim <- c(ymin - 0.4, ymax + 0.4)
-title <- paste0(staInfo$monitoring_location_name,
-                "   uv Parameter ", pcode_uv,
-                "\nError: Sample value minus Sensor value")
-
-boxplot(resid, ylab = "Error, in mg/L", ylim = ylim, main = title)
-abline(h = 0, col = "red")
-boxplot(resid~Sam$Month, ylab = "Error, in mg/L", ylim = ylim, main = title, xlab = "Month")
-abline(h = 0, col = "red")
-# note that there were no data pairs for January.  The Month indicator for the boxplot are the calendar months.
-# thus 2 = February, 3 = March, etc.
-title <- paste0(staInfo$monitoring_location_name,
-                "   uv Parameter ", pcode_uv,
-                "\nError as a function of sensor value")
-
-xlim <- c(0, yMax * 1.1)
-
-plot(Sam$uv, resid, 
-     pch = 19, cex = 0.6, 
-     ylim = ylim, 
-     ylab = "Error, in mg/L", 
-     main = title, 
-     xlim = xlim, 
-     xlab = "Sensor value, in mg/L")
-
-axis(3, labels = FALSE)
-axis(4, labels = FALSE)
-abline(h = 0, col = "red")
-
-title <- paste0(staInfo$monitoring_location_name, 
-                "   uv Parameter ", pcode_uv,
-                "\nError as a function DecYear")
-
-xlim = c(2009, 2024)
-
-plot(Sam$DecYear, resid, 
-     pch = 19, cex = 0.6, 
-     ylim = ylim, 
-     ylab = "Error, in mg/L", 
-     main = title, 
-     xlim = xlim, xlab = "")
-
-axis(3, labels = FALSE)
-axis(4, labels = FALSE)
-abline(h = 0, col = "red")
-meanResid <- mean(resid)
-medianResid <- median(resid)
-stdDev <- sd(resid)
-cat("\n Mean, Median, and Standard Deviation of the errors\n", meanResid, medianResid, stdDev)
+In addition to the standard `Sample` output, you'll get:
+  
+  |Column  | Description                             |  
+  |----------|----------------------------------------:|
+  | uv_dateTime | The date time from the uv data that was closest to the qw data. |
+  | qw_dateTime | The date time from the qw data frame. |
+  | delta_time | The difference in time in hours. |
+  | qw_val_uv | The water-quality uv value that was closest to the qw data. |
+  | qw_rmk_uv | The water-quality uv remark that was closest to the qw data. |
+  | flow_uv | The flow value closest to the qw data. |
+  | flow_rmk_uv | The flow remark closest to the qw data. |
+  
+Let's take a look at the content of Sample:
+  
+```{r, echo = TRUE}
+head(Sample)
+tail(Sample)
+summary(Sample$ConcHigh)
+summary(Sample$ConcLow)
+summary(Sample$qw_val_uv)
 ```
 
-# First impressions of the simple calibration
+What we can see here is that there are 241 pairs of observations and none of them is censored (either for the qw values or the uv values).  If there were some censoring in either data set we would need some more complex methods of analysis than shown here.
 
-The errors are pretty nearly symmetrical and the bias is very small.  Sensor values tend to slightly higher than sample values.  There do seem to be some meaningful seasonal bias (some months consistently high and some consistently low) and there is some drift in the relationship at the higher sensor values (Sample values are lower than sensor values).
+There is one value in the data set that is simply not credible.  There is an Na value of 0.19 mg/L.  The next lowest value of Na is 5.12 mg/L and the mean is around 13 mg/L.  The specific conductance value associated with it was not extreme, nor was the discharge.  Thus, I decided that this one extremely low value is in error and I've deleted it from the data set.
 
-# Creating a calibration model
+# Building a calibration model with this data set
 
-Let's consider a multiple regression model to see if we can build a calibration equation that we can use.  A more sophisticated approach might involve using smoothing concepts similar to WRTDS, but for this example, regression seems to work pretty well.
+The purpose of all of the steps up to this point have been to bring together a data set that can be used in the process of building a statistical model for estimating the Na concentration based on the sensor value of SC and perhaps some other variables that are contained in this Sample data frame.  What we present from this point onward is an example of such a model building exercise.  The purpose here is not to say what the right way is to build this model, but rather, to demonstrate how the information in this Sample data frame can be used in such a process.  I've used linear regression approaches in this model building and that is certainly a strong candidate for an approach to such problems.  There are other approaches, including more flexible approaches similar to Weighted Regressions on Time, Discharge, and Season (WRTDS) or WRTDS-Plus.  Also, machine learning methods may be very suitable for building a calibration model.  The purpose here is not to suggest which of them is the best approach.  It will likely vary with the problem.  A good deal of research needs to be carried out to try to generalize about best approaches to use.  There is also the related problem of updating such calibration models.  As the example shown below demonstrates these relationships between the surrogate and the target variable can change over time, and good practice in building and using these calibration models is a solide method for updating the calibration over time.  The purpose of this discussion is just to illustrate how a useful data set can be efficiently assembled and then utilized to build a calibration model.
 
-```{r}
-mod1 <- lm(ConcAve ~ uv + DecYear + LogQ + SinDY + CosDY, data = Sam)
+
+```{r, echo = TRUE}
+Sample <- subset(Sample, ConcLow > 1.0)
+nSC <- length(Sample$ConcHigh)
+cat("\n number of valid data pairs ", nSC)
+# Here are the summary statistics after the one bad data point was eliminated
+summary(Sample$ConcHigh)
+summary(Sample$ConcLow)
+summary(Sample$qw_val_uv)
+par(xaxs = "i", yaxs = "i", las = 1, tck = 0.02)
+title <- "Relationship of sample Na concentration & specific conductance\nDelaware River, at Trenton NJ"
+xlim <- c(0, 400)
+ylim <- c(0, 50)
+plot(Sample$qw_val_uv, Sample$ConcLow, xlim = xlim, ylim = ylim, xlab = "Specific Conductance sensor value", ylab = "Sodium sample concentration, in mg/L", main = title, pch = 19, cex = 0.4)
+axis(3, at = NULL, labels = FALSE)
+axis(4, at = NULL, labels = FALSE)
+# given the curvature and heteroscedasticity observed we should plot it again as a log-log plot
+xlim <- c(70, 500)
+ylim <- c(4, 60)
+plot(Sample$qw_val_uv, Sample$ConcLow, log = "xy", xlim = xlim, ylim = ylim, xlab = "Specific Conductance sensor value", ylab = "Sodium sample concentration, in mg/L", main = title, pch = 19, cex = 0.4)
+axis(3, at = NULL, labels = FALSE)
+axis(4, at = NULL, labels = FALSE)
+# build a log-log regression model, 
+# define some new variables that are the natural logs of the sample Na values and the specific conductance values
+Sample$logUV <- log(Sample$qw_val_uv)
+Sample$logConc <- log(Sample$ConcLow)
+mod1 <- lm(logConc ~ logUV, data = Sample)
 summary(mod1)
-```
-
-The regression model is quite good.  The R-squared value is 0.97.  The overall regression equation is highly significant.  Of course, most of the predictive power comes from the relationship between the uv values and the qw values.  However, the coefficients on the other variables are all significant, so I would keep them in my calibration model.  One might be tempted to say that SinDY should not be included in the model (the p value for it doesn't turn out to be significant).  However, we should keep it in the model because the other seasonal term (CosDY) is highly significant, and these two variables should always be treated as a pair, either both of them should be in the equation or both should be out (see page 346 in Statistical Methods in Water Resources, 2020 edition).
-
-```{r}
-par(tck = 0.03,
-    las = 1,
-    xaxs = "i",
-    yaxs = "i", 
-    cex.axis = 1.2, 
-    cex.lab = 1.2)
-
-resid <- mod1$resid
-ylim <- c(ymin - 0.4, ymax + 0.4)
-title <- paste0(staInfo$monitoring_location_name,
-                "   uv Parameter ", pcode_uv,
-                "\nError: Sample value minus predicted value")
-
-boxplot(resid, 
-        ylab = "Error, in mg/L",
-        ylim = ylim, main = title)
+# now plot the data and the fitted line 
+xlim <- log(xlim)
+ylim <- log(ylim)
+ticksAtX <- c(70, 100, 150, 200, 300, 400, 500)
+ticksAtLogX <- log(ticksAtX)
+ticksAtY <- c(4, 5, 7, 10, 20, 30, 50, 60)
+ticksAtLogY <- log(ticksAtY)
+plot(Sample$logUV, Sample$logConc, pch = 19, cex = 0.4, xlim = xlim, ylim = ylim, 
+     xlab = "Specific Conductance sensor value", ylab = "Sodium sample concentration, in mg/L",
+     main = title, axes = FALSE)
+axis(1, at = ticksAtLogX, labels = ticksAtX)
+axis(2, at = ticksAtLogY, labels = ticksAtY)
+axis(3, at = ticksAtLogX, labels = FALSE)
+axis(4, at = ticksAtLogY, labels = FALSE)
+abline(a = mod1$coeff[1], b = mod1$coeff[2], col = "red")
+# plot residuals versus predicted
+minResid <- min(mod1$residuals)
+maxResid <- max(mod1$residuals)
+ylim <- c(1.15 * minResid, 1.15 * maxResid)
+minPred <- min(mod1$fit)
+maxPred <- max(mod1$fit)
+xlim <- c(0.85 * minPred, 1.1*maxPred)
+titleResid <- "Residuals versus predicted\nRelationship of sample Na concentration & specific conductance\nDelaware River, at Trenton NJ"
+plot(mod1$fit, mod1$resid,pch = 19, cex = 0.4, xlim = xlim, ylim = ylim, 
+     xlab = "ln(predicted value of Na concentration)", 
+     ylab = "residual in natural log units", main = titleResid)
 abline(h = 0, col = "red")
-boxplot(resid ~ Sam$Month,
-        ylab = "Error, in mg/L", 
-        ylim = ylim, 
-        main = title, xlab = "Month")
+```
+
+## What do we think about this log-log model?
+
+First of all, it should be no surprise that the regression is highly significant (meaning that ln(Na concentration) is clearly related to ln(specific conductance)).  The R-squared value is 0.714, certainly good enough to work with for a surrogate model.  The fit is good over most of the range of the data although there is a suggestion that the relationship departs from linearity at specific conductance values below about 120, and above about 300.  The simple linear regression model somewhat over predicts at the low end and over predicts at the high end.  The residual plot shows that in the mid-range it does well.  It shows no strong sign of heteroscedasticity, but we certainly see the lack of fit at low end and high end. It is worth noting that the slope of the fitted regression is 1.045.  If Na concentration was a linear function of SC then this slope would be 1.00.  This slightly larger value indicates that Na increases as the 1.045 power of SC.  Note that the standard error of the slope coefficient is 0.0429.  That means that the fitted slope is about 1 standard error away from the hypothetical slope value of 1.00.  This indicates fairly strong statistical evidence that the slope is greater than 1.00. 
+
+We might want to consider a different approach to calibration, based on what we see here.  We might consider using loess (locally weighted scatterplot smoothing) to do better at the extremes, but I don't want to add that complexity here.  Rather, I'd like to see if building a better linear regression model might improve things. I'm going to step through a set of questions about what other predictors of ln(Na) there might be amoung the variables that we have data for in the Sample data frame.  These variables are time of year, time expressed in years, and discharge.  Let's see what we can say about these as possible predictors of ln(Na) based on visual inspection of the residuals. 
+
+### Time of year
+
+```{r, echo = TRUE}
+par(xaxs = "i", yaxs = "i", las = 1, tck = 0.02)
+titleRMonth<- "Boxplot of residuals by month\nRelationship of sample Na concentration & specific conductance\nDelaware River, at Trenton NJ"
+boxplot(mod1$resid ~ Sample$Month, ylim = ylim, main = titleRMonth)
 abline(h = 0, col = "red")
+```
 
-title <- paste0(staInfo$monitoring_location_name, 
-                "   uv Parameter ", pcode_uv,
-                "\nError as a function of predicted value")
+What this figure shows is that there is a strong relationship between time of year and residual.  We can see that the residuals are high particularly in the months of January, February, and March.  They then decline all the way through to about November and then in December they start coming back up.  The interpretation is that the in the winter the model under-predicts Na and in the summer it over-predicts Na.  This is almost certainly a result of the different drivers of Na.  In winter, road salt becomes a larger contributor to the SC and to Na than what is typical of the contributions from other sources of Na in the summer (the other contributors probably being the geogenic source and perhaps wastewater). It appears that the "signature" of road salt is that it is a bigger driver of the SC in the winter than it is in the summer.  We can ask the question: how much does this Na to SC relationship change with the seasons.  What the boxplot suggests is that in the winter months the median residual value is around +0.1 and in the late autumn it is aroung -0.15.  So that is a shift of about 0.25 log units.  This translates to the winter values being about 28% larger than the late fall values for the same value of SC.  The result can be computed as exp(+0.1) /  exp(-0.15)  which works out to 1.28 or an increase of 28%.  So, clearly, we would like to consider seasonality when we build our calibration model.  
 
-xlim <- c(0, yMax * 1.1)
-plot(mod1$fit, resid, 
-     pch = 19, cex = 0.6, 
-     ylim = ylim, ylab = "Error, in mg/L", 
-     main = title, xlim = xlim, 
-     xlab = "Regression predicted value, in mg/L")
+### Time in years (trend)
 
-axis(3, labels = FALSE)
-axis(4, labels = FALSE)
+
+Let's build a new regression model that incorporates seasonality before we look at the trend issue.
+
+```{r, echo = TRUE}
+par(xaxs = "i", yaxs = "i", las = 1, tck = 0.02)
+mod2 <- lm(logConc ~ logUV + sin(2*pi*DecYear) + cos(2+pi*DecYear), data = Sample)
+summary(mod2)
+summary(mod2$resid)
+summary(mod2$fit)
+titleResid <- "Residuals versus predicted\nRelationship of sample Na concentration & specific conductance\nIncluding a seasonal term: Delaware River, at Trenton NJ"
+plot(mod2$fit, mod2$resid,pch = 19, cex = 0.4, xlim = xlim, ylim = ylim, 
+     xlab = "ln(predicted value of Na concentration)", 
+     ylab = "residual in natural log units", main = titleResid)
 abline(h = 0, col = "red")
-meanResid <- mean(resid)
-medianResid <- median(resid)
-stdDev <- sd(resid)
-cat("\n Mean, Median, and Standard Deviation of the errors\n", meanResid, medianResid, stdDev)
+# now look at these residuals versus time in years
+titleResid <- "Residuals versus time in years\nRelationship of sample Na concentration & specific conductance\nIncluding seasonal terms: Delaware River, at Trenton NJ"
+xlim = c(2007, 2027)
+plot(Sample$DecYear, mod2$resid, pch  = 19, cex = 0.4, xlim = xlim, ylim = ylim, 
+     xlab = "Time, in years", 
+     ylab = "residual in natural log units", main = titleResid)
+abline(h = 0, col = "red")
 ```
 
-These preceding plots indicate that the calibration model has done a pretty good job of producing unbiased estimates.  The results do show some tendency towards being heteroscedastic so we might want to do this as a log-log regression, but for now I will leave the analysis at this point.  My suggestion is that one use this calibration model with all of the sensor data to estimate nitrate concentrations.  The results won't be terribly different from just using the sensor value.  But I would argue that these estimates will be slightly more accurate.  The one issue of concern is that we do have sensor values in the full data set that go way outside the range of these data pairs.  We are left with no choice but to do this extrapolation because we simply don't have the sample values from the brief period when concentrations went up to 30 or more mg/L.  There is some peril in doing that extrapolation but there is peril in not doing it.  This is a place were experience at other sites may be useful in telling us if there are substantial bias issues at very high sensor values.
+What can we say now?  First, adding the pair of seasonal terms does make a meaningful improvement in the model.  The R-squared value increased from 0.714 to 0.784.  The seasonal terms are both significantly different from zero, and when we look at the plot of residual versus predicted we see that there is a bit of improvement over the previous version.  Specifically, the values at the low and high ends of the SC scale are somewhat more in line with the bulk of the data.  Then, when we look at the residuals versus time, we see a pretty strong upwards trend.  Just using an eyeball approximation, the residuals in the early years of this record have a mean value around -0.1.  In the final year they have a mean around +0.15.  So, let's consider a model that builds on the previous model and adds a trend term.
 
-# Using the calibration equation
-
-What we will look at here is how we would apply the equation we just estimated in order to produce an unbiased estimate of concentration for every one of the unit value concentrations we have.
-
-First we will need to make sure that we have a data frame of all the uv values, but since we are using have both a uv concentration value and a uv discharge (because these are both explanatory variables in the equation).  We will eliminate from our uv record, those times for which one or both of these values is missing. 
-
-```{r}
-uv_data_wide$Q <- uv_data_wide$value_00060 / 35.314667
-uv_data_wide$LQ <- log(uv_data_wide$Q)
-uv_data_wide$SinDY <- sin(2 * pi * uv_data_wide$DecYear)
-uv_data_wide$CosDY <- cos(2 * pi * uv_data_wide$DecYear)
-
-newdata <- data.frame(uv = uv_data_wide$value_99133,
-                      DecYear = uv_data_wide$DecYear, 
-                      LogQ = uv_data_wide$LQ,
-                      SinDY = uv_data_wide$SinDY,
-                      CosDY = uv_data_wide$CosDY)
-
-uv_data_wide$pred <- predict(mod1, newdata = newdata, interval = "none")
-
-plot(uv_data_wide$value_99133,
-     uv_data_wide$pred,
-     pch = 19, cex = 0.1,
-     xlab = "measured uv nitrate, in mg/L", 
-     ylab = "predicted uv nitrate, in mg/L", 
-     main = "Predicted nitrate values as a function of uv nitrate values")
-abline(a = 0, b = 1, col = "red")
+```{r, echo = TRUE}
+par(xaxs = "i", yaxs = "i", las = 1, tck = 0.02)
+mod3 <- lm(logConc ~ logUV + sin(2*pi*DecYear) + cos(2+pi*DecYear) + DecYear, data = Sample)
+summary(mod3)
+summary(mod3$resid)
+summary(mod3$fit)
+titleResid <- "Residuals versus predicted\nRelationship of sample Na concentration & specific conductance\nIncluding trend and seasonal terms : Delaware River, at Trenton NJ"
+xlim <- c(0.85 * minPred, 1.1*maxPred)
+plot(mod3$fit, mod3$resid,pch = 19, cex = 0.4, xlim = xlim, ylim = ylim, 
+     xlab = "ln(predicted value of Na concentration)", 
+     ylab = "residual in natural log units", main = titleResid)
+abline(h = 0, col = "red")
 ```
 
-What we see here is that the predicted uv values (using the calibration equation) are very close to the measured uv value.  But they do depart somewhat as we get to uv values above about 15 mg/L.  Because we have no sample values in that range we have no meaningful way of checking the accuracy of that relationship.
+What can we conclude now?  The addition of the trend term also made an improvement in the model.  The R-squared has now gone from 0.714 to 0.784 and now to 0.808.  The trend term is highly significant.  It shows an upward slope of 0.00873 natural log units per year.  What does that mean in real terms. Over any 1 year period in the record, it means that the predicted value of Na concentration increases by 0.88% (that is exp(0.00873)) and over the 18.8 year duration of the record it is an increase of 17.8%.  The plot of residuals versus predicted looks very similar to the result from the previous model. So, I would conclude that this is a good model to work with.  It certainly suggests that over time Na is becoming a bigger component of the SC signal, and that is no-doubt related to the road salt signal we saw in the seasonality.  If we have more salt use, then the amount of Na per unit of SC will grow, particularly in the winter.
 
-It is notable that for moderate nitrate levels there is some variation in the values that we would estimate (as seen from the fact that the figure shows a cloud of points rather than a perfect straight line.  Let's see what that cloud looks like, by focusing in on a small segment of it, in this case uv values between 4.9 and 5.1 mg/L
+Now we can ask one more question, based on the data we have in the Sample data frame.  Is the instantaneous discharge a useful predictor of Na concentrations, when added on to the predictive ability of the model we have already built?
 
-```{r}
-xlim = c(4.9, 5.1)
-ylim = c(4.5, 5.5)
-plot(uv_data_wide$value_99133,
-     uv_data_wide$pred, 
-     pch = 19, cex = 0.1, 
-     xlab = "measured uv nitrate, in mg/L", 
-     ylab = "predicted uv nitrate, in mg/L", 
-     xlim = xlim, ylim = ylim, 
-     log = "xy", 
-     main = "Values of predicted nitrate\n over a narrow range of observed uv nitrate values")
-abline(a = 0, b = 1, col = "red", lwd = 2)
+## Discharge
+
+We will use the natural log of discharge here, based on prior experience with similar modeling exercises.
+
+```{r, echo = TRUE}
+par(xaxs = "i", yaxs = "i", las = 1, tck = 0.02)
+mod4 <- lm(logConc ~ logUV + sin(2*pi*DecYear) + cos(2+pi*DecYear) 
+           + DecYear + log(flow_uv), data = Sample)
+summary(mod4)
+summary(mod4$resid)
+summary(mod4$fit)
+titleResid <- "Residuals versus predicted\nRelationship of sample Na concentration & specific conductance\nIncluding trend, seasonal and discharge terms : Delaware River, at Trenton NJ"
+xlim <- c(0.85 * minPred, 1.1*maxPred)
+plot(mod4$fit, mod4$resid,pch = 19, cex = 0.4, xlim = xlim, ylim = ylim, 
+     xlab = "ln(predicted value of Na concentration)", 
+     ylab = "residual in natural log units", main = titleResid, cex.main = 0.9)
+abline(h = 0, col = "red")
 ```
 
-What we see here is that for any given uv value, the predictions can vary over a range of about 0.6 mg/L.  This variation is driven by time of year, year, and discharge.  This pattern indicates that these other variables do make a difference even though the primary driver in the calibration equation is the uv value. The observations on this graph show us that the uv data are reported with a precision of 0.01 mg/L, creating the series of vertical sets of points.
+What can we conclude now?  The addition of the discharge term also made an improvement in the model.  The R-squared value has now gone from 0.714 to 0.784 to 0.808 to 0.823.  All of the terms in the model are statistically significant.  The residual plot looks very similar to the one we saw in the previous model.  What is the impact of this discharge term being in the model?  The range of observed discharges in this data set is from a low of about 80 m^3/sec up to about 4080 m^3/s thus the maximum is about 51 times the minimum and in natural log units the spread between the maximum and minimum is about 4.  That suggests an increase in Na concentration of about 41% going from the lowest discharge values to the highest all other things being equal. (That is exp(0.857 * 4)). 
 
-We can also look at the data as a time series showing the raw uv data and the calibration-adjusted value on the same graph.  Here we do that for a portion of the year 2017.
+# Conclusion
 
-```{r}
-xlim = c(2017.5, 2017.9)
-ylim = c(0,12)
-plot(uv_data_wide$DecYear, 
-     uv_data_wide$value_99133, 
-     pch = 19, cex = 0.1, xlab = "", 
-     ylab = "nitrate concentration, in mg/L",
-     xlim = xlim, ylim = ylim, 
-     main = "Raw uv nitrate data in black\nadjusted nitrate values in red")
+As stated above, we have presented this example data set and the calibration model built from it, to illustrate how this Sample data frame can be put to use for model building and testing.  The code presented in the early portion of this article is designed to streamline this process of building a calibration data set by merging data from discrete observations with data from continuous monitors.  There is little doubt that the details of the retrieval approaches shown here will evolve over the coming years, and it is our goal to try to keep the code presented here up-to-date with any changes in the retrieval methods.  Questions or concerns about the data retrieval process and data management are welcome.  They can be sent by email to the authors ldecicco@usgs.gov and rhirsch@usgs.gov.
 
-points(uv_data_wide$DecYear, 
-       uv_data_wide$pred,
-       pch = 19, cex = 0.05, col = "red")
-#
-# here is another example time period
-#
-xlim = c(2022.3, 2022.7)
-ylim = c(0,12)
+# Addendum - two alternative versions of the process for more limited data sets.
 
-plot(uv_data_wide$DecYear, 
-     uv_data_wide$value_99133, 
-     pch = 19, cex = 0.1, 
-     xlab = "", ylab = "nitrate concentration, in mg/L",
-     xlim = xlim, ylim = ylim, 
-     main = "Raw uv nitrate data in black\nadjusted nitrate values in red")
-points(uv_data_wide$DecYear, 
-       uv_data_wide$pred, 
-       pch = 19, cex = 0.05, col = "red")
+Everything shown above was based on the idea that the Sample data frame we wish to construct will be a comprehensive collection of the sets of virtually simultaneous values of: the target value concentration, the sensor (surrogate) value, and a discharge value. These two short scripts below show how to produce a Sample data frame when there aren't any real-time flow data or when there aren't any real time water quality data.
+
+Using the function without real-time flow data (so just matching the real-time water quality data with discrete data):
+
+```{r noFlow, warning=FALSE}
+
+Sample2 <- join_qw_uv(qw_data = qw_data,
+                      uv_data = uv_data, 
+                      hour_threshold = 24,
+                      qw_uv_pcode = "00095",
+                      flow_uv_pcode = NA)
+
+# Consider saving the Sample2 object:
+# saveRDS(Sample2, file = "Sample2.rds")
+
 ```
 
-# Concluding comments
+Using the function without real-time qw data  (so just matching the real-time discharge data with discrete data):
 
-These last two figures show us that the calibration process makes only a small amount of difference in this example, although it is notable that in the second of these last two figures, showing a time near the end of the record and at some rather high uv sensor values, there is a modest sized difference between the two values (calibrated versus uncalibrated).  
+```{r noQW, warning=FALSE}
 
-I think that before decisions get made on the use of these types of calibration procedures there should be a lot more experimentation with data sets, similar to what is shown here for the Iowa River record.  Also, there are probably other relationships between sensor values and sample values that are much less accurate than what we see here.  My main point here is that when using these data for producing a product time series these kinds of steps should be taken.  
+Sample3 <- join_qw_uv(qw_data = qw_data,
+                      uv_data = uv_data, 
+                      hour_threshold = 24,
+                      qw_uv_pcode = NA,
+                      flow_uv_pcode = "00060")
 
-In this particular case it is arguable whether the calibration process adds value to the data.  The good it brings about is that it considers many factors in assessing the true value, but the potential cost of that is in the fact that many arbitrary choices are made in the form of the model and that there is a large amount of extrapolation required.  
+# Consider saving the Sample3 object:
+# saveRDS(Sample3, file = "Sample3.rds")
 
-# Next steps
+```
 
-- These approaches need to be tried with a number of data sets.
+# Alternative to `read_waterdata_continuous_bulk`
 
-- They need to employ other sensors and other qw parameters.  Some of options include things like.
+If you get an error using the new function `read_waterdata_continuous_bulk`, this code will retrieve the same data using the "arrow" package instead of "duckDB":
 
-  + Chloride based on specific conductance
-  
-  + Total phosphorus based on a combination of turbidity, pH, and other sensors
-  
-- Rules need to be developed for completing a complete daily record combining these kinds of calibrated values for the days when there are uv data along with WRTDS-K values spanning those days when there are no uv data.  There are a number of nuances invloved in this process that would need to be figured out, including whether the uv data are used in creating the WRTDS model which underlies the WRTDS-K estimates.
+```{r arrow, eval=FALSE}
+library(arrow)
 
-- Finally, the question of producing flow-normalized concentration and flow-normalized fluxes, for trend evaluation.  I have a work flow for that application and will probably add it to this vignette in the near future.  There are several detailed method choices that would need to be evaluated before going forward with such approaches.  
+features <- search_stac(
+  monitoring_location_id = site_uv,
+  collections = "continuous"
+)
 
-Robert Hirsch,  February 7, 2024
+temp_directory <- tempdir()
+
+download_files <- download_stac(
+  features = features,
+  file_directory = temp_directory,
+  download_structure = "collection_folder",
+  output_returned = "files"
+)
+
+uv_data2 <- arrow::open_dataset(download_files) |>
+  dplyr::filter(parameter_code %in% c(pcode_uv, "00060"),
+                time >= start_qw_date, 
+                time <= end_qw_date) |> 
+  dplyr::collect() |>
+  dataRetrieval::fix_continuous_overlap() |> 
+  dplyr::mutate(value = as.numeric(value),
+         qualifier = sapply(qualifier, function(x){
+  paste0(x, collapse = ", ")
+})) 
+
+
+```
 

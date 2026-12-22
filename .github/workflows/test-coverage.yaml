@@ -8,6 +8,8 @@ on:
 
 name: test-coverage
 
+permissions: read-all
+
 jobs:
   test-coverage:
     runs-on: ubuntu-latest
@@ -19,9 +21,9 @@ jobs:
       CUSTOM_DR_UA: 'GitHub_CI'
       
     steps:
-      - uses: actions/checkout@c0a81a463886bb75afe234e07a9fd5bb79219196
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: r-lib/actions/setup-r@756399d909bf9c180bbdafe8025f794f51f2da02
+      - uses: r-lib/actions/setup-r@3a1a90f228ef385997a129f3a8b1e0f39b0203c8
 
       - uses: r-lib/actions/setup-pandoc@756399d909bf9c180bbdafe8025f794f51f2da02
 

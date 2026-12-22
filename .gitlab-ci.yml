@@ -23,11 +23,7 @@ variables:
   R_LIBS: "$CI_PROJECT_DIR/ci/lib"
   BUILD_LOGS_DIR: "$CI_PROJECT_DIR/ci/logs"
   NOT_CRAN: "true"
-  CONNECT_API_KEY: $CONNECT_API_KEY
-  CONNECT_SERVER: $CONNECT_SERVER
-  API_USGS_PAT: $API_USGS_PAT
   PAGES_OUTDIR: "$CI_PROJECT_DIR/public"
-  BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
 
 build-image:
   stage: build
@@ -41,13 +37,19 @@ build-image:
       alias: docker
   variables:
     IMAGE_SHA: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_SHORT_SHA}
+    BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
   rules:
     - changes:
         - docker/Dockerfile
         - .gitlab-ci.yml
   script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker build --pull -f docker/Dockerfile -t "$IMAGE_SHA" .
+    - docker pull ${CI_REGISTRY_IMAGE}:latest || true
+    - |
+      docker build \
+        --build-arg INTERNAL_GITLAB_REPO="$INTERNAL_GITLAB_REPO" \
+        -f docker/Dockerfile \
+        -t "$IMAGE_SHA" . 
     - docker push "$IMAGE_SHA"
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
