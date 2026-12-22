@@ -46,6 +46,8 @@ jobs:
             any::data.table
             any::tidyr
             any::here
+            any::arrow
+            any::dbplyr
             local::.
           needs: website
       - name: Build site

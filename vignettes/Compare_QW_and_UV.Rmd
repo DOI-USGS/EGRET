@@ -21,7 +21,6 @@ library(data.table)
 library(tidyr)
 library(purrr)
 library(EGRET)
-library(arrow)
 library(dataRetrieval) # needs 2.7.28 or greater
 
 knitr::opts_chunk$set(echo = TRUE, 
@@ -66,7 +65,7 @@ The id for this site (for discharge and water quality samples and sensor data) i
 In this first step we are aiming to create the following data frames.  
 * ts_info, the metadata for the sensor values
 * qw_data, the sample data set
-* uv_value_wide, the sensor data set
+* uv_data, the sensor data set
 
 Note that we only want uv data for which we have the sensor data and the instantaneous discharge data. 
 
@@ -117,7 +116,8 @@ uv_data_wide <- uv_data |>
     !is.na(!!paste0("value_", pcode_uv)),
     !is.na(value_00060)
   ) |> 
-  dplyr::mutate(DecYear = EGRET::decimalDate(time))
+  dplyr::mutate(DecYear = EGRET::decimalDate(time)) |> 
+  dplyr::arrange(time) 
 ```
 
 
@@ -130,7 +130,10 @@ start_uv <- as.character(as.Date(min(uv_data_wide$time)))
 cat("\nStarting date of the uv data ",start_uv)
 end_uv <- as.character(as.Date(max(uv_data_wide$time)))
 cat("\nEnding date of the uv data ", end_uv)
-
+qw_time <- uv_data_wide$time[!is.na(uv_data_wide$value_00095)]
+diff_time_qw <- difftime(qw_time[-1], qw_time[-length(qw_time)])
+cat("\nTotal days with missing qw real-time data", sum(diff_time_qw > 24))
+cat("\nMedian qw real-time differential", median(diff_time_qw), "hour")
 knitr::kable(head(uv_data_wide))
 ```
 
@@ -154,8 +157,8 @@ start_qw <- as.character(as.Date(start_qw_date))
 cat("\nStarting date of the QW data ",start_qw)
 end_qw <- as.character(as.Date(end_qw_date))
 cat("\nEnding date of the QW data ", end_qw)
-
-
+n_multi <- sum(duplicated(qw_trim$qw_date))
+cat("\nNumber of days with multiple samples", n_multi)
 knitr::kable(head(qw_trim))
 ```
 
@@ -216,11 +219,13 @@ The inputs are:
   |hour_threshold |Number of hours that the dates need to be within to match up |
   |qw_uv_pcode | Parameter code in uv_data for water quality data  |
   |flow_uv_pcode | Parameter code in uv_data for flow  |
-  |qw_time | Name of the date/time column in the qw_data data frame to join by  |
-  |uv_time | Name of the date/time column in the uv_flow_qw data frame to join by |
-  |qw_val | Name of the water quality value column in the qw_data data frame  |
-  |qw_rmk | Name of the water quality remark column in the qw_data data frame |
+  |qw_time | Name of the date/time column in qw_data |
+  |uv_time | Name of the date/time column in uv_data |
+  |qw_val | Name of the water quality value column in qw_data  |
+  |qw_rmk | Name of the water quality remark column in qw_data |
   |qw_det_val | Name of the water quality column in qw_data that represents detection limit |
+  |convert_to_cms | Logic (TRUE/FALSE) whether to convert flow to cms from cfs |
+  |filter_out_NA | Logic (TRUE/FALSE) whether to filter out rows that don't have complete qw and flow data |
   
   Default values are provided that match the output of `read_waterdata_samples`.
 
@@ -383,7 +388,8 @@ join_qw_uv <- function(
           ConcHigh = val_qw
         ),
       by = c("Date", "ConcHigh")
-    )
+    ) |> 
+  dplyr::arrange(time) 
   
   if(convert_to_cms && !is.na(uv_flow_val)){
     Sample$flow_uv <- as.numeric(Sample$flow_uv) / 35.31467
@@ -421,8 +427,6 @@ join_qw_uv <- function(
 Running the function:
   
 ```{r runFunction, message=FALSE}
-
-
 Sample <- join_qw_uv(qw_data = qw_data,
                      uv_data =  uv_data, 
                      qw_uv_pcode = "00095",
