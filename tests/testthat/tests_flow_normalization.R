@@ -217,6 +217,14 @@ test_that("bin_Qs", {
     round(head(allLogQsByDayOfYear[[1]]), 3),
     c(1.041, 0.425, 1.118, 0.830, 1.773, -0.009)
   )
+
+  daily_1yr <- Daily_orig[format(Daily_orig$Date, "%Y") == "1985", ]
+  bins_1yr <- EGRET:::bin_Qs(daily_1yr)
+  expect_length(bins_1yr, 366)
+  expect_identical(names(bins_1yr), as.character(1:366))
+  expect_equal(unname(bins_1yr[[60]]), unname(bins_1yr[[59]]))
+  expect_equal(unname(bins_1yr[[61]]), daily_1yr$LogQ[daily_1yr$Day == 61])
+  expect_equal(unname(bins_1yr[[366]]), daily_1yr$LogQ[daily_1yr$Day == 366])
 })
 
 test_that("dateInfo", {
