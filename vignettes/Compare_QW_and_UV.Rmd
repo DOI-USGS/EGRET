@@ -342,14 +342,15 @@ join_qw_uv <- function(
     "NON DETECT",
     "NOT DETECTED",
     "DETECTED NOT QUANTIFIED",
-    "BELOW QUANTIFICATION LIMIT"
+    "BELOW"
   )
 
   x_tib <- x_tib |>
     dplyr::mutate(
       delta_time = difftime(qw_date, uv_date, units = "hours"),
+      qw_rmk = toupper(qw_rmk),
       qualifier = dplyr::if_else(
-        grepl(paste(toMatch, collapse = "|"), toupper(qw_rmk)),
+        grepl(paste(toMatch, collapse = "|"), qw_rmk),
         "<",
         ""
       ),
