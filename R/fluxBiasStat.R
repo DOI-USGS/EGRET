@@ -4,7 +4,7 @@
 #'   The first where all censored values are set to their miniumum.
 #'   The second where all censored values are set to their maximum.
 #'   The third which is the average of the other two.
-#'      In practice there is rarely a noticable difference among them.
+#'      In practice there is rarely a noticeable difference among them.
 #'
 #' @param localSample data frame that contains the concentration data, default name is Sample
 #' @keywords water-quality statistics bias
