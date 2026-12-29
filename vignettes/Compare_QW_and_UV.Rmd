@@ -72,7 +72,7 @@ Note that we only want uv data for which we have the sensor data and the instant
 Note: The function `read_waterdata_continuous_bulk` is very new to `dataRetrieval`. You will need version 2.7.28 or later. There is a known issue with older (Intel) Macs that might have trouble using an underlying dependency (duckdb). If that is the case, we provide alternative code to get uv_data at the end of this article.
 
 
-```{r getData, cache=TRUE}
+```{r getData}
 site_uv <- "USGS-01463500"
 site_qw <- "USGS-01463500"
 pcode_uv <- "00095"
