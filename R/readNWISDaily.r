@@ -43,7 +43,9 @@
 #' Additionally, the data frame will have 3 attributes attached:
 #'
 #' number_of_zero_flow is the number of days with zero flow
+#'
 #' number_of_negative_flow is the number of days with negative flow
+#'
 #' qshift is the constant added to each daily discharge value to make
 #' all discharge values greater than 0 (the attribute is in cubic meters
 #' per second).
