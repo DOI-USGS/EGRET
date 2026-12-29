@@ -1,6 +1,7 @@
 EGRET 3.0.13
 ===========
 * Fixed bug in readNWISInfo with interactive=TRUE
+* Expanded detection condition text to find censored values.
 
 EGRET 3.0.12
 ===========
