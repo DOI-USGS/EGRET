@@ -130,7 +130,14 @@ getConcFluxFromSurface <- function(
   # Using the above data structure as a "look-up" table, list all LogQ values that occured on every
   # day of the entire daily record. When "unlisted" into a vector, these will become the "x" values
   # for the interpolation.
-  allLogQsReplicated <- allLogQsByDayOfYear[localDaily$Day]
+  allLogQsReplicated <- if (
+    !is.null(names(allLogQsByDayOfYear)) &&
+      all(as.character(unique(localDaily$Day)) %in% names(allLogQsByDayOfYear))
+  ) {
+    allLogQsByDayOfYear[as.character(localDaily$Day)]
+  } else {
+    allLogQsByDayOfYear[localDaily$Day]
+  }
 
   # Replicate the decimal year field for each day of the record to correspond to all the LogQ
   # values listed for that day. These are the "y" values for the interpolation.
@@ -214,7 +221,10 @@ getSurfaceEstimates <- function(eList, localsurfaces = NA, localDaily = NA) {
 #' @rdname estDailyFromSurfaces
 #' @export
 bin_Qs <- function(localDaily) {
-  allLogQsByDayOfYear <- split(localDaily$LogQ, localDaily$Day)
+  allLogQsByDayOfYear <- split(
+    localDaily$LogQ,
+    factor(localDaily$Day, levels = 1:366)
+  )
 
   allLogQsByDayOfYear[['59']] <- c(
     unlist(allLogQsByDayOfYear['59']), # Bob's convention
