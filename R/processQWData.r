@@ -27,7 +27,15 @@ processQWData <- function(data) {
   qualifier[grep("NON DETECT", detectText)] <- "<"
   qualifier[grep("NOT DETECTED", detectText)] <- "<"
   qualifier[grep("DETECTED NOT QUANTIFIED", detectText)] <- "<"
-  qualifier[grep("BELOW QUANTIFICATION LIMIT", detectText)] <- "<"
+  qualifier[
+    grepl("BELOW", detectText) &
+      grepl("LIMIT", detectText)
+  ] <- "<"
+
+  qualifier[
+    grepl("ABOVE", detectText) &
+      grepl("LIMIT", detectText)
+  ] <- ">"
 
   # Create processed data frame
   df <- data.frame(
