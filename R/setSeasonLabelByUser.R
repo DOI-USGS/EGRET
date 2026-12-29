@@ -12,7 +12,7 @@
 #' @param paStartInput numeric the month which is the start of the period of
 #' analysis, default is 10 which would be the case if the period of analysis is
 #'  the water year
-#' @param paLongInput numeric the length of the the period of analysis,
+#' @param paLongInput numeric the length of the period of analysis,
 #' in months, default is 12 which would be the case if the period of analysis
 #' is the water year
 #' @param monthLab object of monthLabel class, or numeric represented the short code,
