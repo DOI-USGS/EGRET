@@ -11,7 +11,7 @@ setSeasonLabelByUser(paStartInput = 10, paLongInput = 12, monthLab = 1)
 analysis, default is 10 which would be the case if the period of analysis is
  the water year}
 
-\item{paLongInput}{numeric the length of the the period of analysis,
+\item{paLongInput}{numeric the length of the period of analysis,
 in months, default is 12 which would be the case if the period of analysis
 is the water year}
 
